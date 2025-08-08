@@ -225,7 +225,10 @@ def _module_adjustable_from_dims(kind: str, length: float, width: float, scalene
 		{{
 		}}
 	}}""".strip('\n')
-    else:
+    else:  # scalene (handles both isosceles and true scalene)
+        # ALWAYS use scaleneTri = True for maximum flexibility
+        # For isosceles: Width = scaleneWidth (visually identical)
+        # For scalene: Width ≠ scaleneWidth  
         return f"""	MODULE
 	{{
 		name = BDAdjustableArmor
@@ -235,7 +238,7 @@ def _module_adjustable_from_dims(kind: str, length: float, width: float, scalene
 		scaleneWidth = {scalene_width:.6g}
 		Length = {length:.6g}
 		clamped = True
-            scaleneTri = True
+		scaleneTri = True
 		stagingEnabled = True
 		EVENTS
 		{{
@@ -624,16 +627,32 @@ def write_craft(
             q_xyzw = panel.override_rot_xyzw
         # KSP expects x,y,z,w order (not w,x,y,z)!
         
-        # Panel part name
+        # Panel part name - isosceles and scalene both use BD.PanelArmorIsoTri
         part_name = "BD.PanelArmor" if panel.kind == 'square' else "BD.PanelArmorIsoTri"
-        
+
+        # Apply optional local-origin offset in world frame if provided
+        origin_local = cfg.get('origin_local')
+        if isinstance(origin_local, list) and len(origin_local) == 3:
+            try:
+                # rotation matrix is mapped_basis
+                R = mapped_basis
+                ox, oy, oz = float(origin_local[0]), float(origin_local[1]), float(origin_local[2])
+                off = R @ np.array([ox, oy, oz], dtype=float)
+                pos_x_off = pos_x - off[0]
+                pos_y_off = pos_y - off[1]
+                pos_z_off = pos_z - off[2]
+            except Exception:
+                pos_x_off, pos_y_off, pos_z_off = pos_x, pos_y, pos_z
+        else:
+            pos_x_off, pos_y_off, pos_z_off = pos_x, pos_y, pos_z
+
         lines.extend([
             "PART",
             "{",
             f"\tpart = {part_name}_{part_id}",
             "\tpartName = Part",
             f"\tpersistentId = {persistent_id}",
-            f"\tpos = {pos_x},{pos_y},{pos_z}",
+            f"\tpos = {pos_x_off},{pos_y_off},{pos_z_off}",
             "\tattPos = 0,0,0",
             "\tattPos0 = 0,0,0",
             f"\trot = {q_xyzw[0]},{q_xyzw[1]},{q_xyzw[2]},{q_xyzw[3]}",

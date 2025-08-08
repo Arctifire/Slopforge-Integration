@@ -121,7 +121,7 @@ def _quat_angle_deg(q1: Tuple[float, float, float, float], q2: Tuple[float, floa
 def compare_nodes(expected: Node, actual: Node, ignore_ids: bool, float_tol: float,
                   pos_tol: float, rot_deg_tol: float, size_tol: float,
                   align_by_type: bool, match_by_pos: bool,
-                  ignore_sym_count: bool) -> List[str]:
+                  ignore_sym_count: bool, ignore_attrots: bool) -> List[str]:
     issues: List[str] = []
 
     # Compare top-level keys presence
@@ -195,14 +195,14 @@ def compare_nodes(expected: Node, actual: Node, ignore_ids: bool, float_tol: flo
     for i in range(count):
         e = exp_parts_sorted[i]
         a = act_parts_sorted[i]
-        issues.extend(compare_part(e, a, ignore_ids, float_tol, pos_tol, rot_deg_tol, size_tol, index=i, ignore_sym_count=ignore_sym_count))
+        issues.extend(compare_part(e, a, ignore_ids, float_tol, pos_tol, rot_deg_tol, size_tol, index=i, ignore_sym_count=ignore_sym_count, ignore_attrots=ignore_attrots))
 
     return issues
 
 
 def compare_part(e: Node, a: Node, ignore_ids: bool, float_tol: float,
                  pos_tol: float, rot_deg_tol: float, size_tol: float, index: int,
-                 ignore_sym_count: bool = False) -> List[str]:
+                 ignore_sym_count: bool = False, ignore_attrots: bool = False) -> List[str]:
     issues: List[str] = []
 
     def val(node: Node, key: str) -> Optional[str]:
@@ -246,6 +246,8 @@ def compare_part(e: Node, a: Node, ignore_ids: bool, float_tol: float,
         ev = _parse_vector(val(e, rk))
         av = _parse_vector(val(a, rk))
         if ev and av and len(ev) == 4 and len(av) == 4:
+            if ignore_attrots and rk in ("attRot", "attRot0"):
+                continue
             ang = _quat_angle_deg(ev, av)
             if ang > rot_deg_tol:
                 issues.append(f"PART[{index}] {rk} differs by {ang:.3f}° (> {rot_deg_tol}°): expected {ev}, actual {av}")
@@ -309,6 +311,7 @@ def main() -> None:
     p.add_argument("--align-by-type", action="store_true", help="Align PARTs by normalized type before comparing")
     p.add_argument("--match-by-pos", action="store_true", help="Greedily match expected to actual parts by nearest pos to ignore ordering differences")
     p.add_argument("--ignore-sym-count", action="store_true", help="Ignore mismatches in sym count during comparison")
+    p.add_argument("--ignore-attrots", action="store_true", help="Ignore attRot/attRot0 quaternion comparisons")
     args = p.parse_args()
 
     exp = parse_craft(Path(args.expected))
@@ -330,6 +333,7 @@ def main() -> None:
         align_by_type=args.align_by_type,
         match_by_pos=args.match_by_pos,
         ignore_sym_count=args.ignore_sym_count,
+        ignore_attrots=args.ignore_attrots,
     )
     if issues:
         print("DIFFS FOUND:")

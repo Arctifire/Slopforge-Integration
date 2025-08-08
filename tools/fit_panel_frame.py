@@ -182,17 +182,51 @@ def main() -> None:
             [2*(x*z - y*w),       2*(y*z + x*w),     1 - 2*(x*x + y*y)]
         ], dtype=float)
 
-    # Accumulate cross-covariance to fit a single global M that maps our bases to reference rotations
-    A = np.zeros((3, 3))
-    for (i, j) in mapping:
-        B = bases[i]
-        Rref = quat_to_R(ref_quats[j])
-        A += B.T @ Rref
-    U, Svals, Vt = np.linalg.svd(A)
-    M = U @ Vt
-    if np.linalg.det(M) < 0:
-        U[:, -1] *= -1
-        M = U @ Vt
+    # Quaternion helpers (xyzw)
+    def quat_inv(q: Tuple[float, float, float, float]) -> Tuple[float, float, float, float]:
+        x,y,z,w = q
+        return (-x, -y, -z, w)
+
+    def quat_mul(q1: Tuple[float, float, float, float], q2: Tuple[float, float, float, float]) -> Tuple[float, float, float, float]:
+        x1,y1,z1,w1 = q1; x2,y2,z2,w2 = q2
+        x = w1*x2 + x1*w2 + y1*z2 - z1*y2
+        y = w1*y2 - x1*z2 + y1*w2 + z1*x2
+        z = w1*z2 + x1*y2 - y1*x2 + z1*w2
+        w = w1*w2 - x1*x2 - y1*y2 - z1*z2
+        m = math.sqrt(x*x+y*y+z*z+w*w)
+        return (x/m,y/m,z/m,w/m)
+
+    def quat_avg_markley(quats: List[Tuple[float, float, float, float]]) -> Tuple[float, float, float, float]:
+        # Align signs to first quaternion
+        q0 = quats[0]
+        Q = np.zeros((4,4))
+        for q in quats:
+            if q0[0]*q[0] + q0[1]*q[1] + q0[2]*q[2] + q0[3]*q[3] < 0:
+                q = (-q[0], -q[1], -q[2], -q[3])
+            v = np.array(q, dtype=float).reshape(4,1)
+            Q += v @ v.T
+        vals, vecs = np.linalg.eigh(Q)
+        q = vecs[:, np.argmax(vals)]
+        q = q / np.linalg.norm(q)
+        return (float(q[0]), float(q[1]), float(q[2]), float(q[3]))
+
+    # Search over S; for each, compute per-face delta quats and average to Q_post
+    best_S = None
+    best_Q = (0.0,0.0,0.0,1.0)
+    best_mean = 1e9
+    for S in signed_permutation_matrices():
+        q_base = [quat_xyzw_from_basis(B @ S) for B in bases]
+        deltas = [quat_mul(ref_quats[j], quat_inv(q_base[i])) for (i,j) in mapping]
+        Qpost = quat_avg_markley(deltas)
+        errs = []
+        for (i,j) in mapping:
+            q_pred = quat_mul(q_base[i], Qpost)
+            errs.append(quat_angle_deg(q_pred, ref_quats[j]))
+        mean_err = float(np.mean(errs)) if errs else 1e9
+        if mean_err < best_mean:
+            best_mean = mean_err
+            best_S = S
+            best_Q = Qpost
 
     # Derive simple dim scales by comparing our raw dims to reference BDAdjustableArmor
     # Parse reference dims
@@ -241,10 +275,11 @@ def main() -> None:
             if right_len > 1e-8 and Sr > 0:
                 scalene_scales.append(Sr / right_len)
 
-    # Update config: prefer M; remove S and set Q_post identity (absorbed in M)
-    cfg['M'] = M.tolist()
-    cfg.pop('S', None)
-    cfg['Q_post'] = [0.0, 0.0, 0.0, 1.0]
+    # Update config: best S and analytic Q_post; clear M/origin_local
+    cfg['S'] = best_S.tolist() if best_S is not None else [[1,0,0],[0,1,0],[0,0,1]]
+    cfg['Q_post'] = [float(best_Q[0]), float(best_Q[1]), float(best_Q[2]), float(best_Q[3])]
+    cfg.pop('M', None)
+    cfg.pop('origin_local', None)
     if length_scales:
         cfg.setdefault('dim_scale', {})['length'] = float(np.mean(length_scales))
     if width_scales:
@@ -253,7 +288,7 @@ def main() -> None:
         cfg.setdefault('dim_scale', {})['scaleneWidth'] = float(np.mean(scalene_scales))
 
     cfg_path.write_text(json.dumps(cfg, indent=2))
-    print('Fitted M via SVD; updated panel_frame.json')
+    print('Fitted S and Q_post via quaternion averaging; mean rot err =', best_mean)
 
 
 if __name__ == '__main__':
