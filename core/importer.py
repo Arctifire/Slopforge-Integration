@@ -1,0 +1,54 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Optional, Tuple
+
+import numpy as np
+import trimesh
+
+
+@dataclass
+class ImportedMesh:
+    mesh: trimesh.Trimesh
+    centroid: np.ndarray
+    scale_meters: float
+
+
+def load_mesh(path: str | Path, scale_meters: Optional[float] = None) -> ImportedMesh:
+    """Load and normalize a mesh from OBJ/STL.
+
+    - Deduplicates vertices
+    - Ensures normals exist
+    - Attempts to orient consistently (no rotation here; PCA elsewhere)
+    - Optional scaling to meters (defaults to 1.0)
+    """
+    p = Path(path)
+    if not p.exists():
+        raise FileNotFoundError(f"Mesh not found: {p}")
+
+    mesh = trimesh.load_mesh(p, force='mesh', process=True)
+    if not isinstance(mesh, trimesh.Trimesh):
+        # Some files contain scenes; try to merge
+        if hasattr(mesh, 'dump'):  # trimesh.Scene
+            mesh = trimesh.util.concatenate(mesh.dump())
+        else:
+            raise ValueError("Unsupported mesh container")
+
+    mesh.remove_duplicate_faces()
+    mesh.remove_degenerate_faces()
+    mesh.remove_unreferenced_vertices()
+    mesh.rezero()
+
+    if mesh.vertex_normals is None:
+        mesh.recompute_vertex_normals()
+
+    centroid = mesh.bounds.mean(axis=0)
+    if scale_meters is None:
+        scale_meters = 1.0
+
+    if scale_meters != 1.0:
+        mesh.apply_scale(scale_meters)
+
+    return ImportedMesh(mesh=mesh, centroid=centroid, scale_meters=scale_meters)
+
