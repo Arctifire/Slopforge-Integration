@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import math
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -81,7 +82,45 @@ def normalize_part_id(part_value: str) -> str:
     return re.sub(r"_[0-9]+$", "_*", part_value)
 
 
-def compare_nodes(expected: Node, actual: Node, ignore_ids: bool, float_tol: float) -> List[str]:
+def _parse_vector(value: Optional[str]) -> Optional[Tuple[float, ...]]:
+    """Parse comma-separated numeric lists into a tuple of floats.
+
+    Returns None if the value is missing or malformed.
+    """
+    if value is None:
+        return None
+    try:
+        parts = [p.strip() for p in value.split(',')]
+        return tuple(float(p) for p in parts if p != '')
+    except Exception:
+        return None
+
+
+def _quat_angle_deg(q1: Tuple[float, float, float, float], q2: Tuple[float, float, float, float]) -> float:
+    """Return the smallest angular difference in degrees between two quaternions.
+
+    KSP stores quaternions as x,y,z,w.
+    The angle between unit quaternions is: 2 * acos(|dot(q1, q2)|).
+    """
+    # Normalize and ensure same handedness via absolute dot product
+    def norm(q):
+        x, y, z, w = q
+        m = math.sqrt(x * x + y * y + z * z + w * w)
+        if m == 0:
+            return (0.0, 0.0, 0.0, 1.0)
+        return (x / m, y / m, z / m, w / m)
+
+    a = norm(q1)
+    b = norm(q2)
+    dot = abs(a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3])
+    dot = max(-1.0, min(1.0, dot))
+    angle_rad = 2.0 * math.acos(dot)
+    return math.degrees(angle_rad)
+
+
+def compare_nodes(expected: Node, actual: Node, ignore_ids: bool, float_tol: float,
+                  pos_tol: float, rot_deg_tol: float, size_tol: float,
+                  align_by_type: bool, match_by_pos: bool) -> List[str]:
     issues: List[str] = []
 
     # Compare top-level keys presence
@@ -98,17 +137,68 @@ def compare_nodes(expected: Node, actual: Node, ignore_ids: bool, float_tol: flo
     if len(exp_parts) != len(act_parts):
         issues.append(f"PART count differs (expected {len(exp_parts)}, actual {len(act_parts)})")
 
-    # Compare each PART by index, and also map by part name if available
-    count = min(len(exp_parts), len(act_parts))
+    # Optionally align parts by normalized type (e.g., BD.PanelArmorIsoTri_*), then by index
+    def key_for_alignment(n: Node) -> Tuple[str, str]:
+        part = n.kv.get("part", [""])[0]
+        return (normalize_part_id(part), part)
+
+    if align_by_type:
+        exp_parts_sorted = sorted(exp_parts, key=key_for_alignment)
+        act_parts_sorted = sorted(act_parts, key=key_for_alignment)
+    else:
+        exp_parts_sorted = exp_parts
+        act_parts_sorted = act_parts
+
+    # Optional: remap by nearest position to account for ordering differences
+    if match_by_pos:
+        def get_pos(n: Node) -> Optional[Tuple[float, float, float]]:
+            v = n.kv.get("pos", [None])[0]
+            return _parse_vector(v) if v else None
+
+        exp_pos = [get_pos(n) for n in exp_parts_sorted]
+        act_pos = [get_pos(n) for n in act_parts_sorted]
+        # Build greedy mapping from expected to actual by nearest pos (skip None)
+        used = set()
+        remapped: List[Node] = []
+        for ep in exp_pos:
+            best_j = None
+            best_d = float("inf")
+            if ep is None:
+                # Keep original order if missing
+                for j in range(len(act_parts_sorted)):
+                    if j not in used:
+                        best_j = j
+                        break
+            else:
+                for j, ap in enumerate(act_pos):
+                    if j in used or ap is None:
+                        continue
+                    d = math.dist(ep, ap)
+                    if d < best_d:
+                        best_d = d
+                        best_j = j
+            if best_j is None:
+                # Fallback
+                for j in range(len(act_parts_sorted)):
+                    if j not in used:
+                        best_j = j
+                        break
+            used.add(best_j)
+            remapped.append(act_parts_sorted[best_j])
+        act_parts_sorted = remapped
+
+    # Compare each PART
+    count = min(len(exp_parts_sorted), len(act_parts_sorted))
     for i in range(count):
-        e = exp_parts[i]
-        a = act_parts[i]
-        issues.extend(compare_part(e, a, ignore_ids, float_tol, index=i))
+        e = exp_parts_sorted[i]
+        a = act_parts_sorted[i]
+        issues.extend(compare_part(e, a, ignore_ids, float_tol, pos_tol, rot_deg_tol, size_tol, index=i))
 
     return issues
 
 
-def compare_part(e: Node, a: Node, ignore_ids: bool, float_tol: float, index: int) -> List[str]:
+def compare_part(e: Node, a: Node, ignore_ids: bool, float_tol: float,
+                 pos_tol: float, rot_deg_tol: float, size_tol: float, index: int) -> List[str]:
     issues: List[str] = []
 
     def val(node: Node, key: str) -> Optional[str]:
@@ -138,6 +228,24 @@ def compare_part(e: Node, a: Node, ignore_ids: bool, float_tol: float, index: in
         if k not in a.kv:
             issues.append(f"PART[{index}] missing key: {k}")
 
+    # Numeric vector comparisons for placement/orientation
+    # pos (x,y,z)
+    e_pos = _parse_vector(val(e, "pos"))
+    a_pos = _parse_vector(val(a, "pos"))
+    if e_pos and a_pos and len(e_pos) == 3 and len(a_pos) == 3:
+        diffs = [abs(e_pos[i] - a_pos[i]) for i in range(3)]
+        if max(diffs) > pos_tol:
+            issues.append(f"PART[{index}] pos differs beyond tol (max |Δ|={max(diffs):.6g}): expected {e_pos}, actual {a_pos}")
+
+    # rot, attRot, attRot0 as quaternions (x,y,z,w)
+    for rk in ("rot", "attRot", "attRot0"):
+        ev = _parse_vector(val(e, rk))
+        av = _parse_vector(val(a, rk))
+        if ev and av and len(ev) == 4 and len(av) == 4:
+            ang = _quat_angle_deg(ev, av)
+            if ang > rot_deg_tol:
+                issues.append(f"PART[{index}] {rk} differs by {ang:.3f}° (> {rot_deg_tol}°): expected {ev}, actual {av}")
+
     # srfN/attN/link/sym presence counts
     for k in ["srfN", "attN", "link", "sym"]:
         exp = len(e.kv.get(k, []))
@@ -159,6 +267,27 @@ def compare_part(e: Node, a: Node, ignore_ids: bool, float_tol: float, index: in
     for m in sorted(extra_mods):
         issues.append(f"PART[{index}] extra MODULE: {m}")
 
+    # Compare BDAdjustableArmor dimensions if present (Width/Length/scaleneWidth)
+    def find_module(node: Node, name: str) -> Optional[Node]:
+        for m in node.children:
+            if m.name == "MODULE" and m.kv.get("name", [None])[0] == name:
+                return m
+        return None
+
+    e_adj = find_module(e, "BDAdjustableArmor")
+    a_adj = find_module(a, "BDAdjustableArmor")
+    if e_adj and a_adj:
+        for dim_key in ("Width", "Length", "scaleneWidth"):
+            ev = e_adj.kv.get(dim_key, [None])[0]
+            av = a_adj.kv.get(dim_key, [None])[0]
+            try:
+                if ev is not None and av is not None:
+                    if abs(float(ev) - float(av)) > size_tol:
+                        issues.append(f"PART[{index}] BDAdjustableArmor {dim_key} differs (> {size_tol}): expected {ev}, actual {av}")
+            except Exception:
+                # Non-float or missing; ignore
+                pass
+
     return issues
 
 
@@ -168,6 +297,11 @@ def main() -> None:
     p.add_argument("--actual", required=True, help="Path to generated .craft")
     p.add_argument("--ignore-ids", action="store_true", help="Ignore numeric suffixes in part IDs")
     p.add_argument("--float-tol", type=float, default=1e-6, help="Float tolerance (reserved)")
+    p.add_argument("--pos-tol", type=float, default=1e-2, help="Absolute tolerance for pos (per component)")
+    p.add_argument("--rot-deg-tol", type=float, default=2.0, help="Angular tolerance in degrees for quaternion comparison")
+    p.add_argument("--size-tol", type=float, default=1e-2, help="Tolerance for BDAdjustableArmor dimensions")
+    p.add_argument("--align-by-type", action="store_true", help="Align PARTs by normalized type before comparing")
+    p.add_argument("--match-by-pos", action="store_true", help="Greedily match expected to actual parts by nearest pos to ignore ordering differences")
     args = p.parse_args()
 
     exp = parse_craft(Path(args.expected))
@@ -178,7 +312,17 @@ def main() -> None:
     if not act.balanced:
         print(f"ERROR: actual file braces unbalanced ({act.open_count} '{{' vs {act.close_count} '}}')")
 
-    issues = compare_nodes(exp.root, act.root, args.ignore_ids, args.float_tol)
+    issues = compare_nodes(
+        exp.root,
+        act.root,
+        ignore_ids=args.ignore_ids,
+        float_tol=args.float_tol,
+        pos_tol=args.pos_tol,
+        rot_deg_tol=args.rot_deg_tol,
+        size_tol=args.size_tol,
+        align_by_type=args.align_by_type,
+        match_by_pos=args.match_by_pos,
+    )
     if issues:
         print("DIFFS FOUND:")
         for line in issues:

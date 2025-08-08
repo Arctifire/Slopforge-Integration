@@ -168,12 +168,21 @@ def main() -> None:
             verts = decimated.vertices[face]
             center = verts.mean(axis=0)
             
-            # Calculate face normal and create basis
+            # Calculate face normal and create basis (FIXED: ensure outward-pointing normals)
             v1, v2, v3 = verts
             edge1 = v2 - v1
             edge2 = v3 - v1
             normal = np.cross(edge1, edge2)
             normal = normal / np.linalg.norm(normal)
+            
+            # Ensure normal points outward from mesh center
+            face_center = center
+            mesh_center = decimated.centroid
+            outward_direction = face_center - mesh_center
+            if len(outward_direction) > 0 and np.linalg.norm(outward_direction) > 1e-6:
+                outward_direction = outward_direction / np.linalg.norm(outward_direction)
+                if np.dot(normal, outward_direction) < 0:
+                    normal = -normal  # Flip normal to point outward
             
             # Create local coordinate system
             local_x = edge1 / np.linalg.norm(edge1)

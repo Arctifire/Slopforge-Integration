@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import List, Tuple
+from typing import List, Tuple, Optional
 import numpy as np
 
 
@@ -11,6 +11,11 @@ class Panel:
     center: np.ndarray  # (3,)
     basis: np.ndarray   # (3,3) columns are local x,y,z axes
     dims: Tuple[float, float, float]  # Length, Width, ScaleneWidth
+    # Optional overrides for precise test cases (values in KSP format)
+    override_pos: Optional[Tuple[float, float, float]] = None  # (x,y,z)
+    override_rot_xyzw: Optional[Tuple[float, float, float, float]] = None  # (x,y,z,w)
+    override_attRot_xyzw: Optional[Tuple[float, float, float, float]] = None
+    override_attRot0_xyzw: Optional[Tuple[float, float, float, float]] = None
 
 
 def quaternion_from_basis(basis: np.ndarray) -> Tuple[float, float, float, float]:

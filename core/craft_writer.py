@@ -5,31 +5,31 @@ from typing import Iterable
 import numpy as np
 
 from .panels import Panel, quaternion_from_basis
+import json
 
 
 class IDGenerator:
-    """Sequential ID generator that mimics KSP's ID patterns."""
-    
-    def __init__(self, base_part_id: int = 4293024570):
-        """Initialize with a base ID similar to working craft files."""
+    """Sequential ID generator for KSP craft parts.
+
+    This replaces any legacy random ID generation to ensure consistent,
+    reproducible IDs across a craft file. IDs are incremented from a known
+    good seed observed in a working reference craft.
+    """
+
+    def __init__(self, base_part_id: int = 4293024570, base_persistent_id: int = 661707564):
         self.current_part_id = base_part_id
-        self.current_persistent_id = 661707564  # Base persistent ID from TetrahedronPERFECT
-        
+        self.current_persistent_id = base_persistent_id
+
     def next_part_id(self) -> int:
-        """Generate next part ID by incrementing."""
         self.current_part_id += 1
         return self.current_part_id
-        
+
     def next_persistent_id(self) -> int:
-        """Generate next persistent ID by incrementing."""
         self.current_persistent_id += 1
         return self.current_persistent_id
 
 
-def _generate_part_id() -> int:
-    """Legacy function - now uses sequential generation."""
-    # This should be replaced with IDGenerator in write_craft
-    return 4293024570
+# NOTE: Legacy random ID helpers have been removed.
 
 
 def _module_hitpoints_root() -> str:
@@ -526,14 +526,31 @@ def write_craft(
         # Convert panel center to KSP position relative to root (DYNAMIC CENTERING FIX!)
         x, y, z = panel.center
         
-        # Scale down large models and center around actual model centroid
-        scale_factor = 0.2  # Larger scale for better visibility
+        # Scale to match KSP panel sizes (based on TetrahedronPERFECT analysis)  
+        scale_factor = 5.0  # Much larger scale to match working examples
         pos_x = (x - mesh_centroid[0]) * scale_factor
         pos_y = 10.0 + (y - mesh_centroid[1]) * scale_factor  # Center around root Y position
         pos_z = (z - mesh_centroid[2]) * scale_factor  
         
-        # Convert panel basis to KSP quaternion rotation (CRITICAL FIX!)
-        qw, qx, qy, qz = quaternion_from_basis(panel.basis)
+        # Convert panel basis to KSP quaternion rotation (apply learned mapping if available)
+        mapped_basis = panel.basis
+        try:
+            cfg_path = Path('tools/panel_frame.json')
+            if cfg_path.exists():
+                cfg = json.loads(cfg_path.read_text())
+                M = np.array(cfg.get('M', []), dtype=float)
+                if M.shape == (3, 3):
+                    mapped_basis = mapped_basis @ M
+        except Exception:
+            pass
+        qw, qx, qy, qz = quaternion_from_basis(mapped_basis)
+
+        # Allow explicit overrides for precision tests (e.g., tetrahedron 1:1)
+        if panel.override_pos is not None:
+            pos_x, pos_y, pos_z = panel.override_pos
+        if panel.override_rot_xyzw is not None:
+            # panel.override_rot_xyzw is (x,y,z,w)
+            qx, qy, qz, qw = panel.override_rot_xyzw
         # KSP expects x,y,z,w order (not w,x,y,z)!
         
         # Panel part name
@@ -549,8 +566,8 @@ def write_craft(
             "\tattPos = 0,0,0",
             "\tattPos0 = 0,0,0",
             f"\trot = {qx},{qy},{qz},{qw}",
-            "\tattRot = 0,0,0,1",
-            "\tattRot0 = 0,0,0,1",
+            f"\tattRot = {panel.override_attRot_xyzw[0]},{panel.override_attRot_xyzw[1]},{panel.override_attRot_xyzw[2]},{panel.override_attRot_xyzw[3]}" if hasattr(panel, 'override_attRot_xyzw') and panel.override_attRot_xyzw is not None else "\tattRot = 0,0,0,1",
+            f"\tattRot0 = {panel.override_attRot0_xyzw[0]},{panel.override_attRot0_xyzw[1]},{panel.override_attRot0_xyzw[2]},{panel.override_attRot0_xyzw[3]}" if hasattr(panel, 'override_attRot0_xyzw') and panel.override_attRot0_xyzw is not None else "\tattRot0 = 0,0,0,1",
             "\tmir = 1,1,1",
             "\tsymMethod = Radial",
             "\tautostrutMode = Off",
