@@ -139,9 +139,11 @@ def compare_nodes(expected: Node, actual: Node, ignore_ids: bool, float_tol: flo
         issues.append(f"PART count differs (expected {len(exp_parts)}, actual {len(act_parts)})")
 
     # Optionally align parts by normalized type (e.g., BD.PanelArmorIsoTri_*), then by index
-    def key_for_alignment(n: Node) -> Tuple[str, str]:
+    def key_for_alignment(n: Node) -> Tuple[int, str, str]:
         part = n.kv.get("part", [""])[0]
-        return (normalize_part_id(part), part)
+        # Root-first ordering helper
+        root_rank = 0 if part.startswith("strutCube_") else 1
+        return (root_rank, normalize_part_id(part), part)
 
     if align_by_type:
         exp_parts_sorted = sorted(exp_parts, key=key_for_alignment)

@@ -11,6 +11,8 @@ class Panel:
     center: np.ndarray  # (3,)
     basis: np.ndarray   # (3,3) columns are local x,y,z axes
     dims: Tuple[float, float, float]  # Length, Width, ScaleneWidth
+    # Optional original triangle vertices (world frame), for accurate anchoring
+    vertices: Optional[np.ndarray] = None  # shape (3,3) rows are v1,v2,v3
     # Optional overrides for precise test cases (values in KSP format)
     override_pos: Optional[Tuple[float, float, float]] = None  # (x,y,z)
     override_rot_xyzw: Optional[Tuple[float, float, float, float]] = None  # (x,y,z,w)

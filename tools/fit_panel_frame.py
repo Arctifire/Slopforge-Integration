@@ -147,15 +147,113 @@ def main() -> None:
         print('Failed to fit S')
         return
 
+    # Load existing config (if any)
     cfg_path = Path('tools/panel_frame.json')
     try:
         cfg = json.loads(cfg_path.read_text())
     except Exception:
         cfg = {}
-    cfg['S'] = best_S.tolist()
-    # keep other fields as-is
+
+    # Build mapping between our generated centers and reference positions (nearest)
+    root_offset = np.array([0.0, 10.0, 0.0])
+    centers = [((tri[0] + tri[1] + tri[2]) / 3.0) + root_offset for tri in faces]
+    used = set()
+    mapping: List[Tuple[int, int]] = []
+    for i, c in enumerate(centers):
+        best_j = None
+        best_d = 1e9
+        for j, rp in enumerate(ref_pos):
+            if j in used:
+                continue
+            d = np.linalg.norm(c - np.array(rp))
+            if d < best_d:
+                best_d = d
+                best_j = j
+        if best_j is not None:
+            used.add(best_j)
+            mapping.append((i, best_j))
+
+    # Helper: quaternion (xyzw) to rotation matrix
+    def quat_to_R(q: Tuple[float, float, float, float]) -> np.ndarray:
+        x, y, z, w = q
+        return np.array([
+            [1 - 2*(y*y + z*z), 2*(x*y - z*w),       2*(x*z + y*w)],
+            [2*(x*y + z*w),       1 - 2*(x*x + z*z), 2*(y*z - x*w)],
+            [2*(x*z - y*w),       2*(y*z + x*w),     1 - 2*(x*x + y*y)]
+        ], dtype=float)
+
+    # Accumulate cross-covariance to fit a single global M that maps our bases to reference rotations
+    A = np.zeros((3, 3))
+    for (i, j) in mapping:
+        B = bases[i]
+        Rref = quat_to_R(ref_quats[j])
+        A += B.T @ Rref
+    U, Svals, Vt = np.linalg.svd(A)
+    M = U @ Vt
+    if np.linalg.det(M) < 0:
+        U[:, -1] *= -1
+        M = U @ Vt
+
+    # Derive simple dim scales by comparing our raw dims to reference BDAdjustableArmor
+    # Parse reference dims
+    ref_dims: List[Tuple[float, float, float]] = []
+    for p in parts:
+        pv = p.kv.get('part', [None])[0]
+        if pv and pv.startswith('BD.PanelArmorIsoTri_'):
+            mod = None
+            for m in p.children:
+                if m.name == 'MODULE' and m.kv.get('name', [None])[0] == 'BDAdjustableArmor':
+                    mod = m
+                    break
+            if mod:
+                def g(key, default=0.0):
+                    v = mod.kv.get(key, [None])[0]
+                    try:
+                        return float(v) if v is not None else default
+                    except Exception:
+                        return default
+                ref_dims.append((g('Length', 0.0), g('Width', 0.0), g('scaleneWidth', 0.0)))
+
+    length_scales = []
+    width_scales = []
+    scalene_scales = []
+    for (i, j) in mapping:
+        v1, v2, v3 = faces[i]
+        edges = [(v1, v2), (v2, v3), (v3, v1)]
+        lens = [np.linalg.norm(p[1]-p[0]) for p in edges]
+        base_idx = int(np.argmax(lens))
+        base_left, base_right = edges[base_idx]
+        base_vec = base_right - base_left
+        x_axis = base_vec / np.linalg.norm(base_vec)
+        apex = [v1, v2, v3][(base_idx + 2) % 3]
+        apex_vec = apex - base_left
+        y_raw = apex_vec - np.dot(apex_vec, x_axis) * x_axis
+        height = np.linalg.norm(y_raw)
+        t = np.dot(apex - base_left, x_axis)
+        left_len = t
+        right_len = np.linalg.norm(base_vec) - t
+        if j < len(ref_dims):
+            Lr, Wr, Sr = ref_dims[j]
+            if height > 1e-8 and Lr > 0:
+                length_scales.append(Lr / height)
+            if left_len > 1e-8 and Wr > 0:
+                width_scales.append(Wr / left_len)
+            if right_len > 1e-8 and Sr > 0:
+                scalene_scales.append(Sr / right_len)
+
+    # Update config: prefer M; remove S and set Q_post identity (absorbed in M)
+    cfg['M'] = M.tolist()
+    cfg.pop('S', None)
+    cfg['Q_post'] = [0.0, 0.0, 0.0, 1.0]
+    if length_scales:
+        cfg.setdefault('dim_scale', {})['length'] = float(np.mean(length_scales))
+    if width_scales:
+        cfg.setdefault('dim_scale', {})['width'] = float(np.mean(width_scales))
+    if scalene_scales:
+        cfg.setdefault('dim_scale', {})['scaleneWidth'] = float(np.mean(scalene_scales))
+
     cfg_path.write_text(json.dumps(cfg, indent=2))
-    print('Wrote best S with mean error deg =', best_err)
+    print('Fitted M via SVD; updated panel_frame.json')
 
 
 if __name__ == '__main__':

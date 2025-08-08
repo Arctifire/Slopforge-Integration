@@ -58,7 +58,8 @@ def make_panel_from_triangle(v1: np.ndarray, v2: np.ndarray, v3: np.ndarray) -> 
     right_len = total_base - t
     height = np.linalg.norm(y_raw)
 
-    return Panel(kind='scalene', center=center, basis=basis, dims=(height, left_len, right_len))
+    verts = np.vstack([v1, v2, v3])
+    return Panel(kind='scalene', center=center, basis=basis, dims=(height, left_len, right_len), vertices=verts)
 
 
 def main():
