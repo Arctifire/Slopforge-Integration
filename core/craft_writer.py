@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Iterable
+from typing import Iterable, Optional, Tuple, Dict, Any
 import numpy as np
 
 from .panels import Panel, quaternion_from_basis
@@ -30,6 +30,65 @@ class IDGenerator:
 
 
 # NOTE: Legacy random ID helpers have been removed.
+
+
+def _load_panel_frame_config(path: Path) -> Dict[str, Any]:
+    """Load axis-mapping and writer tuning from JSON config.
+
+    Supported keys:
+      - S: 3x3 signed-permutation matrix (preferred)
+      - M: 3x3 general rotation matrix (fallback)
+      - Q_post: [x,y,z,w] quaternion to post-multiply (optional)
+      - attRot: [x,y,z,w] default panel attRot (optional)
+      - attRot0: [x,y,z,w] default panel attRot0 (optional)
+      - dim_scale: { length, width, scaleneWidth } (optional)
+      - root_offset: [x,y,z] applied to root and panel positions (optional)
+    """
+    cfg: Dict[str, Any] = {}
+    try:
+        if path.exists():
+            cfg = json.loads(path.read_text())
+    except Exception:
+        cfg = {}
+
+    # Defaults
+    cfg.setdefault("dim_scale", {
+        "length": 1.0 / 0.8660254037844386,  # map equilateral height 0.866.. -> 1
+        "width": 2.0,                        # map base half-width 0.5 -> 1
+        "scaleneWidth": 2.0,
+    })
+    cfg.setdefault("root_offset", [0.0, 10.0, 0.0])
+    return cfg
+
+
+def _wxyz_to_xyzw(q_wxyz: Tuple[float, float, float, float]) -> Tuple[float, float, float, float]:
+    w, x, y, z = q_wxyz
+    return (x, y, z, w)
+
+
+def _xyzw_to_wxyz(q_xyzw: Tuple[float, float, float, float]) -> Tuple[float, float, float, float]:
+    x, y, z, w = q_xyzw
+    return (w, x, y, z)
+
+
+def _quat_normalize_xyzw(q: Tuple[float, float, float, float]) -> Tuple[float, float, float, float]:
+    x, y, z, w = q
+    m = np.sqrt(x * x + y * y + z * z + w * w)
+    if m == 0:
+        return (0.0, 0.0, 0.0, 1.0)
+    return (x / m, y / m, z / m, w / m)
+
+
+def _quat_multiply_xyzw(q1: Tuple[float, float, float, float],
+                        q2: Tuple[float, float, float, float]) -> Tuple[float, float, float, float]:
+    """Hamilton product q = q1 ⊗ q2 in xyzw order."""
+    x1, y1, z1, w1 = q1
+    x2, y2, z2, w2 = q2
+    x = w1 * x2 + x1 * w2 + y1 * z2 - z1 * y2
+    y = w1 * y2 - x1 * z2 + y1 * w2 + z1 * x2
+    z = w1 * z2 + x1 * y2 - y1 * x2 + z1 * w2
+    w = w1 * w2 - x1 * x2 - y1 * y2 - z1 * z2
+    return _quat_normalize_xyzw((x, y, z, w))
 
 
 def _module_hitpoints_root() -> str:
@@ -142,10 +201,9 @@ def _module_hitpoints_panel() -> str:
 	}""".strip('\n')
 
 
-def _module_adjustable(panel: Panel) -> str:
-    length, width, scalene_width = panel.dims
+def _module_adjustable_from_dims(kind: str, length: float, width: float, scalene_width: float) -> str:
     
-    if panel.kind == 'square':
+    if kind == 'square':
         return f"""	MODULE
 	{{
 		name = BDAdjustableArmor
@@ -177,7 +235,7 @@ def _module_adjustable(panel: Panel) -> str:
 		scaleneWidth = {scalene_width:.6g}
 		Length = {length:.6g}
 		clamped = True
-		scaleneTri = True
+            scaleneTri = True
 		stagingEnabled = True
 		EVENTS
 		{{
@@ -430,7 +488,11 @@ def write_craft(
     panels: Iterable[Panel], 
     output_path: str | Path,
     armor_thickness_mm: float = 25.0,
-    armor_type: str = "Hull Steel"
+    armor_type: str = "Hull Steel",
+    *,
+    apply_centering: bool = True,
+    apply_mapping: bool = True,
+    mapping_config_path: Optional[str] = "tools/panel_frame.json",
 ) -> None:
     """Write panels to a KSP .craft file matching TetrahedronPERFECT exactly."""
     
@@ -438,10 +500,12 @@ def write_craft(
     if not panels:
         raise ValueError("No panels to write")
     
-    # Calculate proper centering from actual panel positions
+    # Load mapping/scaling config
+    cfg = _load_panel_frame_config(Path(mapping_config_path)) if mapping_config_path else _load_panel_frame_config(Path('tools/panel_frame.json'))
+
+    # Calculate proper centering from actual panel positions (optional)
     all_centers = np.array([panel.center for panel in panels])
-    mesh_centroid = all_centers.mean(axis=0)
-    mesh_extents = all_centers.max(axis=0) - all_centers.min(axis=0)
+    mesh_centroid = all_centers.mean(axis=0) if apply_centering else np.zeros(3)
     
     # Use sequential ID generation (BREAKTHROUGH FIX!)
     id_gen = IDGenerator()
@@ -471,9 +535,9 @@ def write_craft(
         f"\tpart = strutCube_{root_id}",
         "\tpartName = Part",
         f"\tpersistentId = {root_pid}",
-        "\tpos = 0,10,0",
+        f"\tpos = {cfg['root_offset'][0]},{cfg['root_offset'][1]},{cfg['root_offset'][2]}",
         "\tattPos = 0,0,0",
-        "\tattPos0 = 0,10,0",
+        f"\tattPos0 = {cfg['root_offset'][0]},{cfg['root_offset'][1]},{cfg['root_offset'][2]}",
         "\trot = 0.707106829,0,0,0.707106829",
         "\tattRot = 0,0,0,1",
         "\tattRot0 = 0.707106769,0,0,0.707106769",
@@ -526,31 +590,38 @@ def write_craft(
         # Convert panel center to KSP position relative to root (DYNAMIC CENTERING FIX!)
         x, y, z = panel.center
         
-        # Scale to match KSP panel sizes (based on TetrahedronPERFECT analysis)  
-        scale_factor = 5.0  # Much larger scale to match working examples
-        pos_x = (x - mesh_centroid[0]) * scale_factor
-        pos_y = 10.0 + (y - mesh_centroid[1]) * scale_factor  # Center around root Y position
-        pos_z = (z - mesh_centroid[2]) * scale_factor  
+        if apply_centering:
+            scale_factor = 5.0
+            pos_x = (x - mesh_centroid[0]) * scale_factor
+            pos_y = cfg['root_offset'][1] + (y - mesh_centroid[1]) * scale_factor
+            pos_z = (z - mesh_centroid[2]) * scale_factor
+        else:
+            pos_x, pos_y, pos_z = x + cfg['root_offset'][0], y + cfg['root_offset'][1], z + cfg['root_offset'][2]
         
         # Convert panel basis to KSP quaternion rotation (apply learned mapping if available)
         mapped_basis = panel.basis
-        try:
-            cfg_path = Path('tools/panel_frame.json')
-            if cfg_path.exists():
-                cfg = json.loads(cfg_path.read_text())
-                M = np.array(cfg.get('M', []), dtype=float)
-                if M.shape == (3, 3):
-                    mapped_basis = mapped_basis @ M
-        except Exception:
-            pass
+        if apply_mapping:
+            # Prefer signed-permutation S; fallback to general M
+            S = np.array(cfg.get('S', []), dtype=float)
+            M = np.array(cfg.get('M', []), dtype=float)
+            if S.shape == (3, 3):
+                mapped_basis = mapped_basis @ S
+            elif M.shape == (3, 3):
+                mapped_basis = mapped_basis @ M
         qw, qx, qy, qz = quaternion_from_basis(mapped_basis)
+        # Convert to xyzw
+        q_xyzw = (qx, qy, qz, qw)
+        # Optional post-rotation
+        q_post = cfg.get('Q_post')
+        if isinstance(q_post, list) and len(q_post) == 4:
+            q_xyzw = _quat_multiply_xyzw(q_xyzw, tuple(float(v) for v in q_post))
 
         # Allow explicit overrides for precision tests (e.g., tetrahedron 1:1)
         if panel.override_pos is not None:
             pos_x, pos_y, pos_z = panel.override_pos
         if panel.override_rot_xyzw is not None:
             # panel.override_rot_xyzw is (x,y,z,w)
-            qx, qy, qz, qw = panel.override_rot_xyzw
+            q_xyzw = panel.override_rot_xyzw
         # KSP expects x,y,z,w order (not w,x,y,z)!
         
         # Panel part name
@@ -565,9 +636,21 @@ def write_craft(
             f"\tpos = {pos_x},{pos_y},{pos_z}",
             "\tattPos = 0,0,0",
             "\tattPos0 = 0,0,0",
-            f"\trot = {qx},{qy},{qz},{qw}",
-            f"\tattRot = {panel.override_attRot_xyzw[0]},{panel.override_attRot_xyzw[1]},{panel.override_attRot_xyzw[2]},{panel.override_attRot_xyzw[3]}" if hasattr(panel, 'override_attRot_xyzw') and panel.override_attRot_xyzw is not None else "\tattRot = 0,0,0,1",
-            f"\tattRot0 = {panel.override_attRot0_xyzw[0]},{panel.override_attRot0_xyzw[1]},{panel.override_attRot0_xyzw[2]},{panel.override_attRot0_xyzw[3]}" if hasattr(panel, 'override_attRot0_xyzw') and panel.override_attRot0_xyzw is not None else "\tattRot0 = 0,0,0,1",
+            f"\trot = {q_xyzw[0]},{q_xyzw[1]},{q_xyzw[2]},{q_xyzw[3]}",
+            (
+                f"\tattRot = {panel.override_attRot_xyzw[0]},{panel.override_attRot_xyzw[1]},{panel.override_attRot_xyzw[2]},{panel.override_attRot_xyzw[3]}"
+                if hasattr(panel, 'override_attRot_xyzw') and panel.override_attRot_xyzw is not None
+                else (
+                    f"\tattRot = {cfg.get('attRot',[0,0,0,1])[0]},{cfg.get('attRot',[0,0,0,1])[1]},{cfg.get('attRot',[0,0,0,1])[2]},{cfg.get('attRot',[0,0,0,1])[3]}"
+                )
+            ),
+            (
+                f"\tattRot0 = {panel.override_attRot0_xyzw[0]},{panel.override_attRot0_xyzw[1]},{panel.override_attRot0_xyzw[2]},{panel.override_attRot0_xyzw[3]}"
+                if hasattr(panel, 'override_attRot0_xyzw') and panel.override_attRot0_xyzw is not None
+                else (
+                    f"\tattRot0 = {cfg.get('attRot0',[0,0,0,1])[0]},{cfg.get('attRot0',[0,0,0,1])[1]},{cfg.get('attRot0',[0,0,0,1])[2]},{cfg.get('attRot0',[0,0,0,1])[3]}"
+                )
+            ),
             "\tmir = 1,1,1",
             "\tsymMethod = Radial",
             "\tautostrutMode = Off",
@@ -608,6 +691,14 @@ def write_craft(
                     sym_name = "BD.PanelArmor" if panel_data[sym_idx][0].kind == 'square' else "BD.PanelArmorIsoTri"
                     lines.append(f"\tsym = {sym_name}_{sym_id}")
         
+        # Build module blocks with dimension scaling
+        # Scale dims to BD "unit" system if configured
+        in_length, in_width, in_scalene_width = panel.dims
+        ds = cfg.get('dim_scale', {"length": 1.0, "width": 1.0, "scaleneWidth": 1.0})
+        out_length = float(in_length) * float(ds.get('length', 1.0))
+        out_width = float(in_width) * float(ds.get('width', 1.0))
+        out_scalene_width = float(in_scalene_width) * float(ds.get('scaleneWidth', 1.0))
+
         lines.extend([
             "\tEVENTS",
             "\t{",
@@ -622,7 +713,7 @@ def write_craft(
             "\t{",
             "\t}",
             "\t" + _module_hitpoints_panel(),  # Using panel version with Armor = 25
-            "\t" + _module_adjustable(panel),
+            "\t" + _module_adjustable_from_dims(panel.kind, out_length, out_width, out_scalene_width),
             "\t" + _module_mirror(),
             "\t" + _module_variants(),
             "\t" + _module_tu_variant(),

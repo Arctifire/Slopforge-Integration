@@ -120,7 +120,8 @@ def _quat_angle_deg(q1: Tuple[float, float, float, float], q2: Tuple[float, floa
 
 def compare_nodes(expected: Node, actual: Node, ignore_ids: bool, float_tol: float,
                   pos_tol: float, rot_deg_tol: float, size_tol: float,
-                  align_by_type: bool, match_by_pos: bool) -> List[str]:
+                  align_by_type: bool, match_by_pos: bool,
+                  ignore_sym_count: bool) -> List[str]:
     issues: List[str] = []
 
     # Compare top-level keys presence
@@ -192,13 +193,14 @@ def compare_nodes(expected: Node, actual: Node, ignore_ids: bool, float_tol: flo
     for i in range(count):
         e = exp_parts_sorted[i]
         a = act_parts_sorted[i]
-        issues.extend(compare_part(e, a, ignore_ids, float_tol, pos_tol, rot_deg_tol, size_tol, index=i))
+        issues.extend(compare_part(e, a, ignore_ids, float_tol, pos_tol, rot_deg_tol, size_tol, index=i, ignore_sym_count=ignore_sym_count))
 
     return issues
 
 
 def compare_part(e: Node, a: Node, ignore_ids: bool, float_tol: float,
-                 pos_tol: float, rot_deg_tol: float, size_tol: float, index: int) -> List[str]:
+                 pos_tol: float, rot_deg_tol: float, size_tol: float, index: int,
+                 ignore_sym_count: bool = False) -> List[str]:
     issues: List[str] = []
 
     def val(node: Node, key: str) -> Optional[str]:
@@ -251,6 +253,8 @@ def compare_part(e: Node, a: Node, ignore_ids: bool, float_tol: float,
         exp = len(e.kv.get(k, []))
         act = len(a.kv.get(k, []))
         if exp != act:
+            if k == "sym" and ignore_sym_count:
+                continue
             issues.append(f"PART[{index}] count mismatch for {k}: expected {exp}, actual {act}")
 
     # Module names present
@@ -302,6 +306,7 @@ def main() -> None:
     p.add_argument("--size-tol", type=float, default=1e-2, help="Tolerance for BDAdjustableArmor dimensions")
     p.add_argument("--align-by-type", action="store_true", help="Align PARTs by normalized type before comparing")
     p.add_argument("--match-by-pos", action="store_true", help="Greedily match expected to actual parts by nearest pos to ignore ordering differences")
+    p.add_argument("--ignore-sym-count", action="store_true", help="Ignore mismatches in sym count during comparison")
     args = p.parse_args()
 
     exp = parse_craft(Path(args.expected))
@@ -322,6 +327,7 @@ def main() -> None:
         size_tol=args.size_tol,
         align_by_type=args.align_by_type,
         match_by_pos=args.match_by_pos,
+        ignore_sym_count=args.ignore_sym_count,
     )
     if issues:
         print("DIFFS FOUND:")

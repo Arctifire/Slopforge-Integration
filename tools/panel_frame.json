@@ -1,28 +1,48 @@
 {
-  "note": "Constant rotation mapping from geometric face basis to BD.PanelArmorIsoTri local frame",
-  "M": [
+  "note": "Axis mapping from geometric face basis (X=base L\u2192R, Y=height base\u2192apex, Z=outward) to BD.PanelArmorTri local frame. Start with identity; tune later.",
+  "S": [
     [
-      0.9802810045865996,
-      0.18803720407393532,
-      -0.060754933386058155
+      1.0,
+      0.0,
+      0.0
     ],
     [
-      -0.11367275675205873,
-      0.2850960964809278,
-      -0.9517345849257164
+      0.0,
+      0.0,
+      1.0
     ],
     [
-      -0.16164051601957496,
-      0.939873515775072,
-      0.3008489952210756
+      0.0,
+      -1.0,
+      0.0
     ]
   ],
-  "mean_rot_error_deg": 142.229897294509,
-  "max_rot_error_deg": 164.56600191743854,
-  "per_face_error_deg": [
-    164.56600191743854,
-    101.20927046620668,
-    149.11546241815,
-    154.0288543762407
+  "Q_post": [
+    0,
+    0,
+    0,
+    1
+  ],
+  "attRot": [
+    0,
+    0,
+    0,
+    1
+  ],
+  "attRot0": [
+    0,
+    0,
+    0,
+    1
+  ],
+  "dim_scale": {
+    "length": 1.154700538,
+    "width": 2.0,
+    "scaleneWidth": 2.0
+  },
+  "root_offset": [
+    0.0,
+    10.0,
+    0.0
   ]
 }
