@@ -1,0 +1,119 @@
+{
+  "panel_count": 20,
+  "edge_connectivity": {
+    "total_edges": 0,
+    "manifold_edges": 0,
+    "boundary_edges": 0,
+    "invalid_edges": 0,
+    "is_manifold": true,
+    "edge_distribution": {}
+  },
+  "face_connectivity": {
+    "is_connected": false,
+    "connected_faces": 1,
+    "total_faces": 20,
+    "face_valences": {
+      "1": 0,
+      "2": 0,
+      "3": 0,
+      "4": 0,
+      "5": 0,
+      "6": 0,
+      "7": 0,
+      "8": 0,
+      "9": 0,
+      "10": 0,
+      "11": 0,
+      "12": 0,
+      "13": 0,
+      "14": 0,
+      "15": 0,
+      "16": 0,
+      "17": 0,
+      "18": 0,
+      "19": 0,
+      "20": 0
+    },
+    "valence_distribution": {
+      "0": 20
+    },
+    "expected_valence": 3,
+    "correct_valence_count": 0
+  },
+  "euler_characteristic": {
+    "vertices": 12,
+    "edges": 0,
+    "faces": 20,
+    "euler_characteristic": 32,
+    "expected_euler": 2,
+    "euler_valid": false,
+    "expected_v": 12,
+    "expected_e": 30,
+    "expected_f": 20,
+    "topology_valid": false
+  },
+  "symmetries": {
+    "2_fold_z": {
+      "matches": 20,
+      "total": 20,
+      "ratio": 1.0,
+      "is_symmetric": true
+    },
+    "3_fold_z": {
+      "matches": 0,
+      "total": 20,
+      "ratio": 0.0,
+      "is_symmetric": false
+    },
+    "4_fold_z": {
+      "matches": 8,
+      "total": 20,
+      "ratio": 0.4,
+      "is_symmetric": false
+    },
+    "5_fold_z": {
+      "matches": 0,
+      "total": 20,
+      "ratio": 0.0,
+      "is_symmetric": false
+    },
+    "6_fold_z": {
+      "matches": 0,
+      "total": 20,
+      "ratio": 0.0,
+      "is_symmetric": false
+    },
+    "reflection_xy": {
+      "matches": 20,
+      "total": 20,
+      "ratio": 1.0,
+      "is_symmetric": true
+    },
+    "reflection_xz": {
+      "matches": 20,
+      "total": 20,
+      "ratio": 1.0,
+      "is_symmetric": true
+    },
+    "reflection_yz": {
+      "matches": 20,
+      "total": 20,
+      "ratio": 1.0,
+      "is_symmetric": true
+    }
+  },
+  "checks": {
+    "Panel count": true,
+    "Manifold edges": true,
+    "Face connectivity": false,
+    "Correct face valence": false,
+    "Euler characteristic": false,
+    "Icosahedral topology": false,
+    "5-fold symmetry": false
+  },
+  "summary": {
+    "passed_checks": 2,
+    "total_checks": 7,
+    "is_valid_icosahedron": false
+  }
+}

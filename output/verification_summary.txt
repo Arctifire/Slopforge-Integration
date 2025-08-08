@@ -1,0 +1,7 @@
+Icosahedron Verification Summary
+Generated from: output/ICOSAHEDRON.craft
+Panel count: 20
+Consistency score: 5/6
+Face center radius: 1.589309
+Dimension uniformity: True
+Spherical distribution: True

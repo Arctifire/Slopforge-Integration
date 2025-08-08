@@ -1,0 +1,84 @@
+{
+  "structure": {
+    "spherical_distribution": {
+      "mean_radius": 1.5893089445835322,
+      "radius_std": 3.9720546451956367e-16,
+      "is_spherical": true,
+      "radius_range": [
+        1.5893089445835318,
+        1.589308944583533
+      ]
+    },
+    "face_uniformity": {
+      "length_uniform": true,
+      "width_uniform": true,
+      "scalene_uniform": true,
+      "all_isosceles": true,
+      "mean_length": 1.8211900000000003,
+      "mean_width": 1.0514599999999998
+    },
+    "angular_distribution": {
+      "min_angle_degrees": 41.81031489577858,
+      "theoretical_min_angle": 41.810314895778596,
+      "angle_match": true
+    },
+    "theoretical_geometry": {
+      "face_center_radius": 1.5893089445835322,
+      "theoretical_edge_length": 1.7013016167040795,
+      "theoretical_circumradius": 2.5715558909603784,
+      "golden_ratio": 1.618033988749895
+    },
+    "panel_count": 20,
+    "is_valid_icosahedron_candidate": true
+  },
+  "alignment": {
+    "outward_alignment": {
+      "mean_alignment": 0.01102640897082675,
+      "min_alignment": -0.8660254037844386,
+      "max_alignment": 0.9341723589627156,
+      "alignment_std": 0.6689146316305014,
+      "well_aligned": false
+    },
+    "alignment_scores": [
+      -0.11026408970826762,
+      0.17841104488654516,
+      -0.3568220897730901,
+      -0.7557613140761705,
+      0.46708617948135756,
+      0.7557613140761706,
+      0.8660254037844386,
+      0.9341723589627156,
+      0.8660254037844388,
+      -0.7557613140761708,
+      0.11026408970826779,
+      0.17841104488654516,
+      -0.3568220897730901,
+      -0.7557613140761705,
+      -0.4670861794813579,
+      0.8660254037844386,
+      -0.755761314076171,
+      -0.7557613140761708,
+      -0.8660254037844386,
+      0.9341723589627156
+    ]
+  },
+  "verdict": {
+    "checks": {
+      "20 faces": true,
+      "Spherical distribution": true,
+      "Uniform face sizes": true,
+      "Isosceles triangles": true,
+      "Proper angular distribution": true,
+      "Outward-facing panels": false
+    },
+    "passed_checks": 5,
+    "total_checks": 6,
+    "geometric_consistency": true,
+    "orientation_consistency": false,
+    "is_valid_icosahedron": false,
+    "confidence_score": 0.8333333333333334,
+    "summary": "\u26a0\ufe0f PARTIAL VALIDATION (5/6 checks passed)"
+  },
+  "timestamp": "2024-01-01",
+  "craft_file": "output/ICOSAHEDRON.craft"
+}
