@@ -130,26 +130,11 @@ def process_mesh_to_panels(input_path: str, options: ProcessingOptions = None) -
     log(f"Loaded mesh: {len(imp.mesh.vertices)} vertices, {len(imp.mesh.faces)} faces")
     original_faces = len(imp.mesh.faces)
     
-    # STEP 2: Intelligent mesh decimation to target triangle count
-    # Account for symmetry doubling - aim for ~half the target since we'll mirror
-    target_faces_pre_symmetry = max(10, options.target_parts // 2)
-    log(f"Target parts: {options.target_parts} -> decimating to ~{target_faces_pre_symmetry} faces (accounting for symmetry doubling)")
-    
-    if len(imp.mesh.faces) > target_faces_pre_symmetry:
-        # Try to get close to target, but decimation isn't exact
-        decimated = imp.mesh.simplify_quadric_decimation(face_count=target_faces_pre_symmetry)
-        actual_faces = len(decimated.faces)
-        log(f"Decimated to {actual_faces} faces (target was {target_faces_pre_symmetry})")
-        
-        # If we got way more faces than expected, try a more aggressive reduction
-        if actual_faces > target_faces_pre_symmetry * 1.5:
-            log(f"First decimation too conservative, trying more aggressive reduction...")
-            more_aggressive_target = max(10, target_faces_pre_symmetry // 2)
-            decimated = imp.mesh.simplify_quadric_decimation(face_count=more_aggressive_target)
-            log(f"Second decimation: {len(decimated.faces)} faces")
-    else:
-        decimated = imp.mesh
-        log(f"Mesh already has {len(decimated.faces)} faces, no decimation needed")
+    # STEP 2: Skip decimation, use original mesh with area filtering
+    # We'll filter out extremely small triangles (area < 0.05) during panel conversion
+    decimated = imp.mesh
+    log(f"Using original mesh: {len(decimated.faces)} faces (no decimation)")
+    log(f"No area filtering - processing all triangles")
     
     # STEP 3: Feature detection
     log(f"Ship axes - Length: {axes.length_axis}, Beam: {axes.beam_axis}, Height: {axes.height_axis}")
@@ -192,11 +177,23 @@ def process_mesh_to_panels(input_path: str, options: ProcessingOptions = None) -
     
     # STEP 5: Convert faces to panels using our improved tri_to_panel logic
     panels = []
+    filtered_count = 0
+    
     for side_name, face_list in face_lists:
         for i, face in face_list:
             # Get triangle vertices
             verts = decimated.vertices[face]
             v1, v2, v3 = verts
+            
+            # Calculate triangle area to filter out extremely small triangles
+            edge1 = v2 - v1
+            edge2 = v3 - v1
+            triangle_area = 0.5 * np.linalg.norm(np.cross(edge1, edge2))
+            
+            # No area filtering - process all triangles
+            if triangle_area < 0.0:
+                filtered_count += 1
+                continue
             
             try:
                 # Use improved panel_from_triangle with proper outward hint
@@ -308,13 +305,15 @@ def process_mesh_to_panels(input_path: str, options: ProcessingOptions = None) -
     scalene_count = sum(1 for p in panels if p.kind == 'scalene')
     
     log(f"Panel types: {square_count} square, {isosceles_count} isosceles, {scalene_count} scalene")
+    log(f"Filtered {filtered_count} triangles (no area filtering applied)")
     
     stats = {
         "square_count": square_count,
         "isosceles_count": isosceles_count,
         "scalene_count": scalene_count,
         "total_panels": len(panels),
-        "decimation_ratio": len(decimated.faces) / original_faces if original_faces > 0 else 1.0,
+        "filtered_triangles": filtered_count,
+        "decimation_ratio": 1.0,  # No decimation performed
         "feature_edges": {
             "keel": len(features.keel_edges),
             "sheer": len(features.sheer_edges), 
