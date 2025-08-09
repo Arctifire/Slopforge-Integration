@@ -11,7 +11,7 @@ import trimesh
 
 from .importer import load_mesh
 from .orientation import pca_axes
-from .features import detect_ship_features
+
 from .panels import Panel
 from .tri_to_panel import panel_from_triangle
 
@@ -134,13 +134,10 @@ def process_mesh_to_panels(input_path: str, options: ProcessingOptions = None) -
     # We'll filter out extremely small triangles (area < 0.05) during panel conversion
     decimated = imp.mesh
     log(f"Using original mesh: {len(decimated.faces)} faces (no decimation)")
-    log(f"No area filtering - processing all triangles")
+    log(f"Will filter triangles with area ≤ 0.1 during conversion")
     
-    # STEP 3: Feature detection
+    # STEP 3: Ship axes (for reference only)
     log(f"Ship axes - Length: {axes.length_axis}, Beam: {axes.beam_axis}, Height: {axes.height_axis}")
-    
-    features = detect_ship_features(decimated, axes)
-    log(f"Detected features - Keel edges: {len(features.keel_edges)}, Sheer edges: {len(features.sheer_edges)}, Chine edges: {len(features.chine_edges)}")
     
     # STEP 4: Symmetry plane detection and face splitting  
     # For ships, we want bilateral symmetry across the beam axis (Y=0 typically)
@@ -190,19 +187,16 @@ def process_mesh_to_panels(input_path: str, options: ProcessingOptions = None) -
             edge2 = v3 - v1
             triangle_area = 0.5 * np.linalg.norm(np.cross(edge1, edge2))
             
-            # No area filtering - process all triangles
-            if triangle_area < 0.0:
+            # Filter out extremely small triangles (area ≤ 0.1)
+            if triangle_area <= 0.1:
                 filtered_count += 1
                 continue
             
             try:
-                # Use improved panel_from_triangle with proper outward hint
-                triangle_center = (v1 + v2 + v3) / 3.0
-                # Use original mesh centroid for consistent outward direction calculation
-                mesh_center = imp.mesh.centroid  # Use original, not decimated centroid
-                outward_hint = triangle_center + 0.1 * (triangle_center - mesh_center)
-                
-                panel = panel_from_triangle(v1, v2, v3, outward_hint, mesh_axes=axes)
+                # Use mesh's corrected normals instead of geometric guessing
+                # The mesh has already been processed with fix_normals() during import
+                # Pass the mesh and face index for robust normal determination
+                panel = panel_from_triangle(v1, v2, v3, decimated, i, mesh_axes=axes)
                 
                 # Override the kind based on CLI's smart classification
                 edges = [
@@ -305,7 +299,7 @@ def process_mesh_to_panels(input_path: str, options: ProcessingOptions = None) -
     scalene_count = sum(1 for p in panels if p.kind == 'scalene')
     
     log(f"Panel types: {square_count} square, {isosceles_count} isosceles, {scalene_count} scalene")
-    log(f"Filtered {filtered_count} triangles (no area filtering applied)")
+    log(f"Filtered {filtered_count} small triangles (area ≤ 0.1)")
     
     stats = {
         "square_count": square_count,
@@ -313,12 +307,7 @@ def process_mesh_to_panels(input_path: str, options: ProcessingOptions = None) -
         "scalene_count": scalene_count,
         "total_panels": len(panels),
         "filtered_triangles": filtered_count,
-        "decimation_ratio": 1.0,  # No decimation performed
-        "feature_edges": {
-            "keel": len(features.keel_edges),
-            "sheer": len(features.sheer_edges), 
-            "chines": len(features.chine_edges)
-        }
+        "decimation_ratio": 1.0  # No decimation performed
     }
     
     return ProcessingResult(

@@ -6,12 +6,15 @@ ensures consistent geometry between generation and calibration.
 from __future__ import annotations
 
 import numpy as np
-from typing import Tuple
+from typing import Tuple, TYPE_CHECKING
 from .panels import Panel
 
+if TYPE_CHECKING:
+    import trimesh
 
-def panel_from_triangle(v1: np.ndarray, v2: np.ndarray, v3: np.ndarray, 
-                       outward_hint: np.ndarray, mesh_axes=None) -> Panel:
+
+def panel_from_triangle(v1: np.ndarray, v2: np.ndarray, v3: np.ndarray,
+                       mesh: 'trimesh.Trimesh', face_index: int, mesh_axes=None) -> Panel:
     """Convert a triangle to a Panel with deterministic basis construction.
     
     Rules:
@@ -99,12 +102,11 @@ def panel_from_triangle(v1: np.ndarray, v2: np.ndarray, v3: np.ndarray,
     if base_length < eps:
         raise ValueError(f"Degenerate triangle: base length {base_length} < {eps}")
     
-    # Use the triangle normal calculated above for orientation
-    # Ensure normal points outward (away from mesh interior)
-    # outward_hint is a point OUTSIDE the mesh (extended from centroid through triangle)
-    to_outward = outward_hint - center  # Vector FROM triangle TO hint (outward)
-    if np.dot(triangle_normal, to_outward) < 0:
-        triangle_normal = -triangle_normal
+    # Use the mesh's corrected face normal directly
+    # trimesh.fix_normals() has already determined the correct outward direction
+    # using robust topology analysis, so we can trust this normal
+    corrected_normal = mesh.face_normals[face_index]
+    triangle_normal = corrected_normal
     
     # For BD Armory panels:
     # Y-axis: Normal to the panel (thickness direction)

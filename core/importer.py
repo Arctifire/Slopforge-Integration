@@ -40,6 +40,11 @@ def load_mesh(path: str | Path, scale_meters: Optional[float] = None) -> Importe
     mesh.remove_unreferenced_vertices()
     mesh.rezero()
 
+    # Fix mesh normal consistency using trimesh's robust topology algorithms
+    # This ensures consistent winding and correct outward-pointing normals
+    trimesh.repair.fix_winding(mesh)      # Ensure consistent edge directions between adjacent faces
+    trimesh.repair.fix_normals(mesh)      # Fix normal directions using mesh topology analysis
+
     if mesh.vertex_normals is None:
         mesh.recompute_vertex_normals()
 
