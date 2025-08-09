@@ -24,6 +24,7 @@ class ProcessingOptions:
     merge_adjacent: bool = True
     apply_symmetry: bool = False  # ⚠️ LOCKED: DO NOT ENABLE - BREAKS ORIENTATIONS!
     verbose: bool = True
+    area_threshold: float = 0.1  # Minimum triangle area for inclusion
 
 
 @dataclass
@@ -134,7 +135,7 @@ def process_mesh_to_panels(input_path: str, options: ProcessingOptions = None) -
     # We'll filter out extremely small triangles (area < 0.05) during panel conversion
     decimated = imp.mesh
     log(f"Using original mesh: {len(decimated.faces)} faces (no decimation)")
-    log(f"Will filter triangles with area ≤ 0.1 during conversion")
+    log(f"Will filter triangles with area ≤ {options.area_threshold} during conversion")
     
     # STEP 3: Ship axes (for reference only)
     log(f"Ship axes - Length: {axes.length_axis}, Beam: {axes.beam_axis}, Height: {axes.height_axis}")
@@ -187,8 +188,8 @@ def process_mesh_to_panels(input_path: str, options: ProcessingOptions = None) -
             edge2 = v3 - v1
             triangle_area = 0.5 * np.linalg.norm(np.cross(edge1, edge2))
             
-            # Filter out extremely small triangles (area ≤ 0.1)
-            if triangle_area <= 0.1:
+            # Filter out extremely small triangles using user-specified threshold
+            if triangle_area <= options.area_threshold:
                 filtered_count += 1
                 continue
             
@@ -299,7 +300,7 @@ def process_mesh_to_panels(input_path: str, options: ProcessingOptions = None) -
     scalene_count = sum(1 for p in panels if p.kind == 'scalene')
     
     log(f"Panel types: {square_count} square, {isosceles_count} isosceles, {scalene_count} scalene")
-    log(f"Filtered {filtered_count} small triangles (area ≤ 0.1)")
+    log(f"Filtered {filtered_count} small triangles (area ≤ {options.area_threshold})")
     
     stats = {
         "square_count": square_count,
