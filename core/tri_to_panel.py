@@ -60,33 +60,42 @@ def panel_from_triangle(v1: np.ndarray, v2: np.ndarray, v3: np.ndarray,
     if base_length < eps:
         raise ValueError(f"Degenerate triangle: base length {base_length} < {eps}")
     
-    # X-axis: base direction (left → right)
-    x_axis = base_vec / base_length
+    # First calculate the triangle normal (this will be our Y-axis for BD Armory)
+    edge1 = v2 - v1
+    edge2 = v3 - v1
+    normal = np.cross(edge1, edge2)
+    normal = normal / np.linalg.norm(normal)
     
+    # Ensure normal points outward (away from mesh interior)
+    # outward_hint is a point OUTSIDE the mesh (extended from centroid through triangle)
+    to_outward = outward_hint - center  # Vector FROM triangle TO hint (outward)
+    if np.dot(normal, to_outward) < 0:
+        normal = -normal
+    
+    # For BD Armory panels:
+    # Y-axis: Normal to the panel (thickness direction)
+    y_axis = normal
+    
+    # Z-axis: From apex toward base (along height of triangle)
     # Apex: the vertex not on the base edge
     apex = [v1, v2, v3][(base_idx + 2) % 3]
+    base_center = (base_left + base_right) / 2.0
+    z_axis = base_center - apex  # From apex to base
+    z_axis = z_axis / np.linalg.norm(z_axis)
     
-    # Y-axis: perpendicular height from base to apex
-    apex_vec = apex - base_left
-    y_raw = apex_vec - np.dot(apex_vec, x_axis) * x_axis
-    height = np.linalg.norm(y_raw)
+    # X-axis: Perpendicular to both Y and Z (along base width)
+    x_axis = np.cross(y_axis, z_axis)
+    x_axis = x_axis / np.linalg.norm(x_axis)
+    
+    # Calculate height for dimension purposes
+    # Project apex onto base line to find the perpendicular height
+    apex_to_base = apex - base_left
+    projection_on_base = np.dot(apex_to_base, base_vec/base_length) * (base_vec/base_length)
+    height_vector = apex_to_base - projection_on_base
+    height = np.linalg.norm(height_vector)
     
     if height < eps:
         raise ValueError(f"Degenerate triangle: height {height} < {eps}")
-        
-    y_axis = y_raw / height
-    
-    # Z-axis: normal using right-hand rule
-    z_axis = np.cross(x_axis, y_axis)
-    z_axis = z_axis / np.linalg.norm(z_axis)
-    
-    # Ensure Z points outward (away from mesh interior)
-    to_outward = outward_hint - center  # Vector pointing FROM center TO outward
-    if np.dot(z_axis, to_outward) < 0:
-        # Flip Y to maintain right-handed system but reverse Z
-        y_axis = -y_axis
-        z_axis = np.cross(x_axis, y_axis)
-        z_axis = z_axis / np.linalg.norm(z_axis)
     
     # Construct orthonormal basis matrix
     basis = np.column_stack([x_axis, y_axis, z_axis])
@@ -97,7 +106,8 @@ def panel_from_triangle(v1: np.ndarray, v2: np.ndarray, v3: np.ndarray,
     
     # Calculate BD dimensions using "two right triangles" concept
     # Project apex onto base to find foot position
-    t = np.dot(apex - base_left, x_axis)  # foot parameter along base
+    base_dir = base_vec / base_length
+    t = np.dot(apex - base_left, base_dir)  # foot parameter along base
     
     # Clamp t to ensure foot stays within base segment
     t = max(0.0, min(base_length, t))

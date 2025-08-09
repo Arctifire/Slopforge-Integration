@@ -70,12 +70,13 @@ def apply_ksp_coordinate_fix(position: np.ndarray, basis: np.ndarray) -> tuple[n
 
 def should_apply_ksp_fix() -> bool:
     """
-    Determine if KSP coordinate fix should be applied.
+    ⚠️  CRITICAL: MUST RETURN FALSE TO PRESERVE ORIENTATIONS! ⚠️
     
-    This can be controlled by configuration or feature flags.
-    For now, default to True since we've empirically verified the need.
+    This function MUST return False to maintain perfect orientations.
+    Returning True will break the orientation system.
+    See ORIENTATION_LOCK_CONFIG.md for details.
     """
-    return True
+    return False  # LOCKED: DO NOT CHANGE - BREAKS ORIENTATIONS!
 
 
 # Pre-computed transform matrix for efficiency

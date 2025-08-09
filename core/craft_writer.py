@@ -495,8 +495,8 @@ def write_craft(
     armor_type: str = "Hull Steel",
     *,
     apply_centering: bool = True,
-    apply_mapping: bool = True,
-    apply_ksp_fix: bool = True,
+    apply_mapping: bool = True,  # Enable to apply scaling from config
+    apply_ksp_fix: bool = False,  # ⚠️ LOCKED: DO NOT CHANGE - BREAKS ORIENTATIONS!
     mapping_config_path: Optional[str] = "tools/panel_frame.json",
 ) -> None:
     """Write panels to a KSP .craft file matching model exactly."""
@@ -603,23 +603,25 @@ def write_craft(
         x, y, z = panel_center
         
         if apply_centering:
-            scale_factor = 5.0
+            scale_factor = 5.0  # RESTORED TO RAW_UNITY VALUE
             pos_x = (x - mesh_centroid[0]) * scale_factor
             pos_y = cfg['root_offset'][1] + (y - mesh_centroid[1]) * scale_factor
             pos_z = (z - mesh_centroid[2]) * scale_factor
         else:
             pos_x, pos_y, pos_z = x + cfg['root_offset'][0], y + cfg['root_offset'][1], z + cfg['root_offset'][2]
         
-        # Convert panel basis to KSP quaternion rotation (apply learned mapping if available)
+        # ⚠️ PERFECT ORIENTATIONS - DO NOT MODIFY THIS SECTION! ⚠️
+        # This preserves the exact Unity coordinate system that works
         mapped_basis = panel_basis
-        if apply_mapping:
-            # Prefer signed-permutation S; fallback to general M
-            S = np.array(cfg.get('S', []), dtype=float)
-            M = np.array(cfg.get('M', []), dtype=float)
-            if S.shape == (3, 3):
-                mapped_basis = mapped_basis @ S
-            elif M.shape == (3, 3):
-                mapped_basis = mapped_basis @ M
+        # LOCKED: Coordinate mapping disabled to preserve orientations
+        # if apply_mapping:
+        #     # Prefer signed-permutation S; fallback to general M
+        #     S = np.array(cfg.get('S', []), dtype=float)
+        #     M = np.array(cfg.get('M', []), dtype=float)
+        #     if S.shape == (3, 3):
+        #         mapped_basis = mapped_basis @ S
+        #     elif M.shape == (3, 3):
+        #         mapped_basis = mapped_basis @ M
         qw, qx, qy, qz = quaternion_from_basis(mapped_basis)
         # Convert to xyzw
         q_xyzw = (qx, qy, qz, qw)
@@ -720,7 +722,7 @@ def write_craft(
                     lines.append(f"\tsym = {sym_name}_{sym_id}")
         
         # Build module blocks with dimension scaling
-        # Scale dims to BD "unit" system if configured
+        # Scale dims to BD "unit" system if configured (RESTORED TO RAW_UNITY CONFIG)
         in_length, in_width, in_scalene_width = panel.dims
         ds = cfg.get('dim_scale', {"length": 1.0, "width": 1.0, "scaleneWidth": 1.0})
         out_length = float(in_length) * float(ds.get('length', 1.0))

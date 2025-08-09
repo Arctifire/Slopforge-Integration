@@ -22,7 +22,7 @@ class ProcessingOptions:
     target_parts: int = 100
     symmetry_tolerance: float = 0.1
     merge_adjacent: bool = True
-    apply_symmetry: bool = True
+    apply_symmetry: bool = False  # ⚠️ LOCKED: DO NOT ENABLE - BREAKS ORIENTATIONS!
     verbose: bool = True
 
 
@@ -62,8 +62,8 @@ def merge_adjacent_panels(panels: List[Panel]) -> List[Panel]:
                 continue
                 
             # Check if they have similar orientations (normals)
-            normal1 = panel1.basis[:, 2]  # Z-axis is normal
-            normal2 = panel2.basis[:, 2]
+            normal1 = panel1.basis[:, 1]  # Y-axis is normal for BD Armory
+            normal2 = panel2.basis[:, 1]
             normal_similarity = np.dot(normal1, normal2)
             
             if normal_similarity < 0.8:  # Not coplanar enough
@@ -201,7 +201,8 @@ def process_mesh_to_panels(input_path: str, options: ProcessingOptions = None) -
             try:
                 # Use improved panel_from_triangle with proper outward hint
                 triangle_center = (v1 + v2 + v3) / 3.0
-                mesh_center = decimated.centroid
+                # Use original mesh centroid for consistent outward direction calculation
+                mesh_center = imp.mesh.centroid  # Use original, not decimated centroid
                 outward_hint = triangle_center + 0.1 * (triangle_center - mesh_center)
                 
                 panel = panel_from_triangle(v1, v2, v3, outward_hint)
@@ -253,12 +254,12 @@ def process_mesh_to_panels(input_path: str, options: ProcessingOptions = None) -
     
     log(f"Converted {len(panels)} faces to panels")
     
-    # STEP 6: Symmetry-aware quad merging BEFORE mirroring
-    if options.merge_adjacent:
-        log(f"Before quad merging: {len(panels)} base panels")
-        merged_panels = merge_adjacent_panels(panels)
-        log(f"After quad merging: {len(merged_panels)} base panels ({len(panels) - len(merged_panels)} panels merged)")
-        panels = merged_panels
+    # STEP 6: Quad merging disabled per request — emit raw triangles only
+    # if options.merge_adjacent:
+    #     log(f"Before quad merging: {len(panels)} base panels")
+    #     merged_panels = merge_adjacent_panels(panels)
+    #     log(f"After quad merging: {len(merged_panels)} base panels ({len(panels) - len(merged_panels)} panels merged)")
+    #     panels = merged_panels
     
     # STEP 7: Mirror port panels to create starboard side (maintaining symmetry)
     if options.apply_symmetry:
