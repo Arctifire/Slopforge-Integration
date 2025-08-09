@@ -1,4 +1,4 @@
-def get_coords_from_obj(obj)
+def get_coords_from_obj(obj):
 
     vertices = []
     faces = []
