@@ -729,9 +729,10 @@ def write_craft(
             
             # For BD Armory: handle symmetric vs asymmetric triangles
             if abs(left_proportion - 0.5) < 0.01:  # Nearly symmetric (within 1%)
-                # Symmetric triangle: BD Armory expects 2x the half-width (base total)
-                out_width = scaled_base_total * 2.0
-                out_scalene_width = scaled_base_total * 2.0
+                # Symmetric triangle: BD Armory expects 2x the half-width values
+                # scaled_base_total already includes scale_factor, just add BD 2x factor
+                out_width = float(in_width) * scale_factor * 2.0
+                out_scalene_width = float(in_scalene_width) * scale_factor * 2.0
             else:
                 # Asymmetric triangle: BD Armory expects 2x the half-width values
                 # Our in_width/in_scalene_width are already half-widths, so multiply by 2
