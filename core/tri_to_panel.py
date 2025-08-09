@@ -81,7 +81,7 @@ def panel_from_triangle(v1: np.ndarray, v2: np.ndarray, v3: np.ndarray,
     z_axis = z_axis / np.linalg.norm(z_axis)
     
     # Ensure Z points outward (away from mesh interior)
-    to_outward = center - outward_hint
+    to_outward = outward_hint - center  # Vector pointing FROM center TO outward
     if np.dot(z_axis, to_outward) < 0:
         # Flip Y to maintain right-handed system but reverse Z
         y_axis = -y_axis

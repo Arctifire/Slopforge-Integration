@@ -5,6 +5,7 @@ from typing import Iterable, Optional, Tuple, Dict, Any
 import numpy as np
 
 from .panels import Panel, quaternion_from_basis
+from .coordinate_fix import apply_ksp_coordinate_fix, should_apply_ksp_fix as should_apply_coordinate_fix
 import json
 
 
@@ -495,9 +496,10 @@ def write_craft(
     *,
     apply_centering: bool = True,
     apply_mapping: bool = True,
+    apply_ksp_fix: bool = True,
     mapping_config_path: Optional[str] = "tools/panel_frame.json",
 ) -> None:
-    """Write panels to a KSP .craft file matching TetrahedronPERFECT exactly."""
+    """Write panels to a KSP .craft file matching model exactly."""
     
     panels = list(panels)
     if not panels:
@@ -590,8 +592,15 @@ def write_craft(
     
     # PANEL PARTS
     for idx, (panel, part_id, persistent_id) in enumerate(panel_data):
+        # Apply KSP coordinate system fix first (empirically determined from testing)
+        panel_center = panel.center
+        panel_basis = panel.basis
+        
+        if apply_ksp_fix and should_apply_coordinate_fix():
+            panel_center, panel_basis = apply_ksp_coordinate_fix(panel_center, panel_basis)
+        
         # Convert panel center to KSP position relative to root (DYNAMIC CENTERING FIX!)
-        x, y, z = panel.center
+        x, y, z = panel_center
         
         if apply_centering:
             scale_factor = 5.0
@@ -602,7 +611,7 @@ def write_craft(
             pos_x, pos_y, pos_z = x + cfg['root_offset'][0], y + cfg['root_offset'][1], z + cfg['root_offset'][2]
         
         # Convert panel basis to KSP quaternion rotation (apply learned mapping if available)
-        mapped_basis = panel.basis
+        mapped_basis = panel_basis
         if apply_mapping:
             # Prefer signed-permutation S; fallback to general M
             S = np.array(cfg.get('S', []), dtype=float)
