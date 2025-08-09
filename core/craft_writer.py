@@ -706,24 +706,7 @@ def write_craft(
             "\tattN = bottom,Null_0_-0.25|0|0_-1|0|-0.5_-0.25|0|0_-1|0|-0.5",
         ])
         
-        # Symmetry lines: special pattern for first 3 panels (TetrahedronPERFECT pattern)
-        # Triangle 0 -> triangles 1, 2
-        # Triangle 1 -> triangles 2, 0
-        # Triangle 2 -> triangles 0, 1
-        # Triangle 3+ -> no sym
-        if idx < 3 and len(panel_data) >= 3:
-            if idx == 0:
-                sym_indices = [1, 2]
-            elif idx == 1:
-                sym_indices = [2, 0]
-            elif idx == 2:
-                sym_indices = [0, 1]
-            
-            for sym_idx in sym_indices:
-                if sym_idx < len(panel_data):
-                    _, sym_id, _ = panel_data[sym_idx]
-                    sym_name = "BD.PanelArmor" if panel_data[sym_idx][0].kind == 'square' else "BD.PanelArmorIsoTri"
-                    lines.append(f"\tsym = {sym_name}_{sym_id}")
+        # Symmetry disabled: write one part per triangle only (no synthetic sym links)
         
         # Build module blocks with proportional scaling
         # Scale ALL dimensions proportionally to preserve triangle geometry
@@ -746,13 +729,14 @@ def write_craft(
             
             # For BD Armory: handle symmetric vs asymmetric triangles
             if abs(left_proportion - 0.5) < 0.01:  # Nearly symmetric (within 1%)
-                # Symmetric triangle: both widths = scaled total for BD Armory rendering
-                out_width = scaled_base_total
-                out_scalene_width = scaled_base_total
+                # Symmetric triangle: BD Armory expects 2x the half-width (base total)
+                out_width = scaled_base_total * 2.0
+                out_scalene_width = scaled_base_total * 2.0
             else:
-                # Asymmetric triangle: maintain proportions but scale appropriately for BD Armory
-                out_width = float(in_width) * scale_factor
-                out_scalene_width = float(in_scalene_width) * scale_factor
+                # Asymmetric triangle: BD Armory expects 2x the half-width values
+                # Our in_width/in_scalene_width are already half-widths, so multiply by 2
+                out_width = float(in_width) * scale_factor * 2.0
+                out_scalene_width = float(in_scalene_width) * scale_factor * 2.0
         else:
             out_width = scale_factor
             out_scalene_width = scale_factor
@@ -771,7 +755,7 @@ def write_craft(
             "\t{",
             "\t}",
             "\t" + _module_hitpoints_panel(),  # Using panel version with Armor = 25
-            "\t" + _module_adjustable_from_dims(panel.kind, out_length, out_width, out_scalene_width),
+            "\t" + _module_adjustable_from_dims(panel.kind, out_length, out_scalene_width, out_width),
             "\t" + _module_mirror(),
             "\t" + _module_variants(),
             "\t" + _module_tu_variant(),

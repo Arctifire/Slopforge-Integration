@@ -205,7 +205,7 @@ def process_mesh_to_panels(input_path: str, options: ProcessingOptions = None) -
                 mesh_center = imp.mesh.centroid  # Use original, not decimated centroid
                 outward_hint = triangle_center + 0.1 * (triangle_center - mesh_center)
                 
-                panel = panel_from_triangle(v1, v2, v3, outward_hint)
+                panel = panel_from_triangle(v1, v2, v3, outward_hint, mesh_axes=axes)
                 
                 # Override the kind based on CLI's smart classification
                 edges = [
