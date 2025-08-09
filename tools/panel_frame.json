@@ -23,9 +23,7 @@
     1.0
   ],
   "dim_scale": {
-    "length": 3.8,
-    "width": 4.4,
-    "scaleneWidth": 4.4
+    "scale_factor": 4.4
   },
   "root_offset": [
     0.0,

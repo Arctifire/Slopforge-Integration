@@ -590,6 +590,9 @@ def write_craft(
         "}"
     ])
     
+    # Get scaling configuration once for both positions and dimensions
+    ds = cfg.get('dim_scale', {"scale_factor": 1.0})
+    
     # PANEL PARTS
     for idx, (panel, part_id, persistent_id) in enumerate(panel_data):
         # Apply KSP coordinate system fix first (empirically determined from testing)
@@ -603,10 +606,11 @@ def write_craft(
         x, y, z = panel_center
         
         if apply_centering:
-            scale_factor = 5.0  # RESTORED TO RAW_UNITY VALUE
-            pos_x = (x - mesh_centroid[0]) * scale_factor
-            pos_y = cfg['root_offset'][1] + (y - mesh_centroid[1]) * scale_factor
-            pos_z = (z - mesh_centroid[2]) * scale_factor
+            # Use the same scale factor as dimensions for true mathematical similarity
+            position_scale = float(ds.get('scale_factor', ds.get('base_scale', ds.get('width', 5.0))))
+            pos_x = (x - mesh_centroid[0]) * position_scale
+            pos_y = cfg['root_offset'][1] + (y - mesh_centroid[1]) * position_scale
+            pos_z = (z - mesh_centroid[2]) * position_scale
         else:
             pos_x, pos_y, pos_z = x + cfg['root_offset'][0], y + cfg['root_offset'][1], z + cfg['root_offset'][2]
         
@@ -721,13 +725,37 @@ def write_craft(
                     sym_name = "BD.PanelArmor" if panel_data[sym_idx][0].kind == 'square' else "BD.PanelArmorIsoTri"
                     lines.append(f"\tsym = {sym_name}_{sym_id}")
         
-        # Build module blocks with dimension scaling
-        # Scale dims to BD "unit" system if configured (RESTORED TO RAW_UNITY CONFIG)
+        # Build module blocks with proportional scaling
+        # Scale ALL dimensions proportionally to preserve triangle geometry
         in_length, in_width, in_scalene_width = panel.dims
-        ds = cfg.get('dim_scale', {"length": 1.0, "width": 1.0, "scaleneWidth": 1.0})
-        out_length = float(in_length) * float(ds.get('length', 1.0))
-        out_width = float(in_width) * float(ds.get('width', 1.0))
-        out_scalene_width = float(in_scalene_width) * float(ds.get('scaleneWidth', 1.0))
+        
+        # Get the scale factor - this scales the entire triangle proportionally
+        scale_factor = float(ds.get('scale_factor', ds.get('base_scale', ds.get('width', 1.0))))
+        
+        # Scale all dimensions by the same factor to preserve aspect ratios
+        out_length = float(in_length) * scale_factor
+        current_base_total = float(in_width) + float(in_scalene_width)
+        
+        if current_base_total > 0:
+            # Calculate proportion of each segment 
+            left_proportion = float(in_width) / current_base_total
+            right_proportion = float(in_scalene_width) / current_base_total
+            
+            # Scale the base proportionally
+            scaled_base_total = current_base_total * scale_factor
+            
+            # For BD Armory: handle symmetric vs asymmetric triangles
+            if abs(left_proportion - 0.5) < 0.01:  # Nearly symmetric (within 1%)
+                # Symmetric triangle: both widths = scaled total for BD Armory rendering
+                out_width = scaled_base_total
+                out_scalene_width = scaled_base_total
+            else:
+                # Asymmetric triangle: maintain proportions but scale appropriately for BD Armory
+                out_width = float(in_width) * scale_factor
+                out_scalene_width = float(in_scalene_width) * scale_factor
+        else:
+            out_width = scale_factor
+            out_scalene_width = scale_factor
 
         lines.extend([
             "\tEVENTS",

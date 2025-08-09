@@ -146,9 +146,13 @@ def panel_from_triangle(v1: np.ndarray, v2: np.ndarray, v3: np.ndarray,
     # Always use scalene mode since it can represent both isosceles and scalene
     # For isosceles: left_segment ≈ right_segment  
     # For scalene: left_segment ≠ right_segment
+    # BD Armory panel center: halfway between base center and apex
+    # This is where the left/right widths meet and middle of height
+    bd_center = (base_center + apex) / 2.0
+    
     panel = Panel(
         kind='scalene',  # Always scalene - the most flexible mode
-        center=center,
+        center=bd_center,  # BD Armory pivot: middle of height, where widths meet
         basis=basis,
         dims=(height, left_segment, right_segment),  # Length, Width, scaleneWidth
         vertices=vertices
