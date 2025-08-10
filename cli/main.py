@@ -29,7 +29,7 @@ def main() -> None:
     result = process_mesh_to_panels(args.input, options)
     
     print(f"Generated {result.stats['total_panels']} total panels")
-    print(f"Panel types: {result.stats['square_count']} square, {result.stats['isosceles_count']} isosceles, {result.stats['scalene_count']} scalene")
+    print(f"Panel types: {result.stats['isosceles_count']} isosceles, {result.stats['scalene_count']} scalene")
 
     write_craft(result.panels, args.output, armor_thickness_mm=args.armor_thickness, armor_type=args.armor_type)
     print(f"Wrote craft: {args.output}")

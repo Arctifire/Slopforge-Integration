@@ -217,19 +217,8 @@ def process_mesh_to_panels(input_path: str, options: ProcessingOptions = None) -
                 max_edge = max(edges)
                 min_edge = min(edges)
                 
-                # Check if face is axis-aligned for potential square panel
-                abs_normal = np.abs(normal)
-                max_normal_component = np.max(abs_normal)
-                is_axis_aligned = max_normal_component > 0.95
-                
-                # Check if triangle is nearly equilateral
-                is_near_equilateral = (abs(edges_sorted[0] - edges_sorted[1]) < 0.05 * max_edge and 
-                                     abs(edges_sorted[1] - edges_sorted[2]) < 0.05 * max_edge)
-                
-                if is_axis_aligned and is_near_equilateral:
-                    # Override to square panel
-                    kind = 'square'
-                elif abs(edges_sorted[0] - edges_sorted[1]) < 0.1 * max_edge or abs(edges_sorted[1] - edges_sorted[2]) < 0.1 * max_edge:
+                # Classify triangle panels (squares disabled - always use triangular panels)
+                if abs(edges_sorted[0] - edges_sorted[1]) < 0.1 * max_edge or abs(edges_sorted[1] - edges_sorted[2]) < 0.1 * max_edge:
                     # Two similar edges -> "isosceles"
                     kind = 'isosceles'
                 else:
@@ -294,16 +283,14 @@ def process_mesh_to_panels(input_path: str, options: ProcessingOptions = None) -
         log(f"Final symmetry: {len(centerline_panels)} centerline + {len(port_panels)} port + {len(mirrored_panels)} starboard = {len(all_panels)} total")
         panels = all_panels
     
-    # Generate statistics
-    square_count = sum(1 for p in panels if p.kind == 'square')
+    # Generate statistics (square panels disabled - only triangular panels)
     isosceles_count = sum(1 for p in panels if p.kind == 'isosceles') 
     scalene_count = sum(1 for p in panels if p.kind == 'scalene')
     
-    log(f"Panel types: {square_count} square, {isosceles_count} isosceles, {scalene_count} scalene")
+    log(f"Panel types: {isosceles_count} isosceles, {scalene_count} scalene")
     log(f"Filtered {filtered_count} small triangles (area ≤ {options.area_threshold})")
     
     stats = {
-        "square_count": square_count,
         "isosceles_count": isosceles_count,
         "scalene_count": scalene_count,
         "total_panels": len(panels),

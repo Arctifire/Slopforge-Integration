@@ -770,5 +770,8 @@ def write_craft(
     
     # Join with \r\n for Windows line endings and add final newline
     content = '\r\n'.join(lines) + '\r\n'
-    output_path.write_text(content, encoding='utf-8', newline='')
+    
+    # Write with explicit encoding (newline parameter not available in older Python)
+    with open(output_path, 'w', encoding='utf-8', newline='') as f:
+        f.write(content)
     print(f"Generated craft file: {output_path} (with CRLF line endings)")

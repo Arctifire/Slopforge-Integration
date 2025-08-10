@@ -117,7 +117,7 @@ def main() -> None:
         # Display results
         print()
         print(f"✅ Generated {result.stats['total_panels']} total panels")
-        print(f"📊 Panel types: {result.stats['square_count']} square, "
+        print(f"📊 Panel types: "
               f"{result.stats['isosceles_count']} isosceles, "
               f"{result.stats['scalene_count']} scalene")
         print(f"🗑️  Filtered {result.stats['filtered_triangles']} small triangles")

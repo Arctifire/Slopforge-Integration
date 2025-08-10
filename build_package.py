@@ -117,7 +117,7 @@ def create_package():
     
     # Create simple README for the package
     package_readme = package_dir / "README.txt"
-    with open(package_readme, 'w') as f:
+    with open(package_readme, 'w', encoding='utf-8') as f:
         f.write(f"""SlopForge v1.0 - {platform_name}
 =================================
 
