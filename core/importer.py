@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional, Tuple
+from typing import Optional
 
 import numpy as np
 import trimesh
@@ -27,23 +27,31 @@ def load_mesh(path: str | Path, scale_meters: Optional[float] = None) -> Importe
     if not p.exists():
         raise FileNotFoundError(f"Mesh not found: {p}")
 
-    mesh = trimesh.load_mesh(p, force='mesh', process=True)
+    mesh = trimesh.load_mesh(p, force="mesh", process=True)
     if not isinstance(mesh, trimesh.Trimesh):
         # Some files contain scenes; try to merge
-        if hasattr(mesh, 'dump'):  # trimesh.Scene
+        if hasattr(mesh, "dump"):  # trimesh.Scene
             mesh = trimesh.util.concatenate(mesh.dump())
         else:
             raise ValueError("Unsupported mesh container")
 
-    mesh.remove_duplicate_faces()
-    mesh.remove_degenerate_faces()
-    mesh.remove_unreferenced_vertices()
+    # Clean up mesh (methods may not exist in all trimesh versions)
+    if hasattr(mesh, "remove_duplicate_faces"):
+        mesh.remove_duplicate_faces()
+    if hasattr(mesh, "remove_degenerate_faces"):
+        mesh.remove_degenerate_faces()
+    if hasattr(mesh, "remove_unreferenced_vertices"):
+        mesh.remove_unreferenced_vertices()
     mesh.rezero()
 
     # Fix mesh normal consistency using trimesh's robust topology algorithms
     # This ensures consistent winding and correct outward-pointing normals
-    trimesh.repair.fix_winding(mesh)      # Ensure consistent edge directions between adjacent faces
-    trimesh.repair.fix_normals(mesh)      # Fix normal directions using mesh topology analysis
+    trimesh.repair.fix_winding(
+        mesh
+    )  # Ensure consistent edge directions between adjacent faces
+    trimesh.repair.fix_normals(
+        mesh
+    )  # Fix normal directions using mesh topology analysis
 
     if mesh.vertex_normals is None:
         mesh.recompute_vertex_normals()
@@ -56,4 +64,3 @@ def load_mesh(path: str | Path, scale_meters: Optional[float] = None) -> Importe
         mesh.apply_scale(scale_meters)
 
     return ImportedMesh(mesh=mesh, centroid=centroid, scale_meters=scale_meters)
-

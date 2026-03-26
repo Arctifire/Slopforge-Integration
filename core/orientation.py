@@ -25,12 +25,13 @@ def pca_axes(vertices: np.ndarray) -> ShipAxes:
     vecs = vecs[:, order]
 
     # Ensure right-handed basis
-    l, b = vecs[:, 0], vecs[:, 1]
-    h = np.cross(l, b)
+    length_axis, b = vecs[:, 0], vecs[:, 1]
+    h = np.cross(length_axis, b)
     # Re-orthonormalize
-    l = l / np.linalg.norm(l)
+    length_axis = length_axis / np.linalg.norm(length_axis)
     b = b / np.linalg.norm(b)
     h = h / np.linalg.norm(h)
 
-    return ShipAxes(length_axis=l, beam_axis=b, height_axis=h, centroid=centroid)
-
+    return ShipAxes(
+        length_axis=length_axis, beam_axis=b, height_axis=h, centroid=centroid
+    )

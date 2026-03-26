@@ -5,7 +5,7 @@
 Convert any OBJ file to a KSP craft using BD Armory panels:
 
 ```bash
-python slopforge.py -i your_mesh.obj -s 0.1 -o your_craft.craft
+python slopforge.py -i examples/cube.obj -s 0.1 -o test.craft
 ```
 
 ## Command Format

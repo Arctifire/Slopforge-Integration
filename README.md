@@ -18,7 +18,7 @@ Download the latest release for your platform:
 # Extract and run
 unzip slopforge-v1.0-your-platform.zip
 cd slopforge-v1.0-your-platform
-./slopforge -i examples/icosahedron.obj -s 0.1 -o test.craft
+./slopforge -i examples/cube.obj -s 0.1 -o test.craft
 ```
 
 ### Option 2: From Source
@@ -48,6 +48,35 @@ python slopforge.py -i your_mesh.obj -s 0.1 -o your_craft.craft
 - **`-i, --input`** - Input OBJ file path
 - **`-s, --size`** - Minimum triangle area (smaller = more detail)
 - **`-o, --output`** - Output craft file name
+- **`--scale`** - Scale factor for entire model (default: 1.0)
+
+## ⚙️ Configuration
+
+SlopForge uses a unified configuration system. Settings can be customized via `slopforge_config.json`:
+
+```json
+{
+  "min_triangle_area": 0.1,
+  "scale_factor": 1.0,
+  "armor_type": "Hull Steel",
+  "armor_thickness_mm": 25.0,
+  "root_offset": [0.0, 15.0, 0.0],
+  "apply_centering": true,
+  "apply_mapping": true,
+  "apply_ksp_fix": false
+}
+```
+
+CLI arguments override config file settings. The `tools/panel_frame.json` contains coordinate system mappings (advanced users only).
+
+## 📁 Project Structure
+
+- **`examples/`** - Sample OBJ files for testing
+- **`tools/`** - Runtime configuration and validation tools
+- **`core/`** - Core conversion logic
+- **`tests/`** - Regression tests
+- **`ui/`** - Streamlit web interface
+- **`docs/`** - Detailed documentation
 - **`--scale`** - Scale factor (default: 1.0)
 
 ### Scale & Detail Guide

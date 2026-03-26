@@ -50,10 +50,10 @@ python build_package.py
 
 Each package contains:
 - `slopforge` or `slopforge.exe` - Standalone executable
-- `examples/icosahedron.obj` - Test file
+- `examples/cube.obj` - Test file
 - `output/` - Directory for generated craft files  
 - `USAGE.md` - User documentation
-- `README.txt` - Quick start guide
+- `README.md` - Quick start guide
 
 ## Package Size
 

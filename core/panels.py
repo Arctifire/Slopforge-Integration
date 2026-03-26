@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import List, Tuple, Optional
+from typing import Tuple, Optional
 import numpy as np
 
 
@@ -9,7 +9,7 @@ import numpy as np
 class Panel:
     kind: str  # 'square' | 'isosceles' | 'scalene'
     center: np.ndarray  # (3,)
-    basis: np.ndarray   # (3,3) columns are local x,y,z axes
+    basis: np.ndarray  # (3,3) columns are local x,y,z axes
     dims: Tuple[float, float, float]  # Length, Width, ScaleneWidth
     # Optional original triangle vertices (world frame), for accurate anchoring
     vertices: Optional[np.ndarray] = None  # shape (3,3) rows are v1,v2,v3
@@ -58,5 +58,3 @@ def quaternion_from_basis(basis: np.ndarray) -> Tuple[float, float, float, float
     q = np.array([w, x, y, z], dtype=float)
     q = q / np.linalg.norm(q)
     return tuple(q.tolist())
-
-

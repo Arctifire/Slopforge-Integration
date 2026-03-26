@@ -5,7 +5,10 @@ from typing import Iterable, Optional, Tuple, Dict, Any
 import numpy as np
 
 from .panels import Panel, quaternion_from_basis
-from .coordinate_fix import apply_ksp_coordinate_fix, should_apply_ksp_fix as should_apply_coordinate_fix
+from .coordinate_fix import (
+    apply_ksp_coordinate_fix,
+    should_apply_ksp_fix as should_apply_coordinate_fix,
+)
 import json
 
 
@@ -17,7 +20,9 @@ class IDGenerator:
     good seed observed in a working reference craft.
     """
 
-    def __init__(self, base_part_id: int = 4293024570, base_persistent_id: int = 661707564):
+    def __init__(
+        self, base_part_id: int = 4293024570, base_persistent_id: int = 661707564
+    ):
         self.current_part_id = base_part_id
         self.current_persistent_id = base_persistent_id
 
@@ -30,9 +35,6 @@ class IDGenerator:
         return self.current_persistent_id
 
 
-# NOTE: Legacy random ID helpers have been removed.
-
-
 def _load_panel_frame_config(path: Path) -> Dict[str, Any]:
     """Load axis-mapping and writer tuning from JSON config.
 
@@ -42,7 +44,8 @@ def _load_panel_frame_config(path: Path) -> Dict[str, Any]:
       - Q_post: [x,y,z,w] quaternion to post-multiply (optional)
       - attRot: [x,y,z,w] default panel attRot (optional)
       - attRot0: [x,y,z,w] default panel attRot0 (optional)
-      - dim_scale: { length, width, scaleneWidth } (optional)
+      - dim_scale: { scale_factor: float } (optional, default 1.0)
+        Scale factor applied uniformly to both panel dimensions and positions.
       - root_offset: [x,y,z] applied to root and panel positions (optional)
     """
     cfg: Dict[str, Any] = {}
@@ -53,26 +56,33 @@ def _load_panel_frame_config(path: Path) -> Dict[str, Any]:
         cfg = {}
 
     # Defaults
-    cfg.setdefault("dim_scale", {
-        "length": 1.0 / 0.8660254037844386,  # map equilateral height 0.866.. -> 1
-        "width": 2.0,                        # map base half-width 0.5 -> 1
-        "scaleneWidth": 2.0,
-    })
+    cfg.setdefault(
+        "dim_scale",
+        {
+            "scale_factor": 1.0,  # No scaling by default
+        },
+    )
     cfg.setdefault("root_offset", [0.0, 10.0, 0.0])
     return cfg
 
 
-def _wxyz_to_xyzw(q_wxyz: Tuple[float, float, float, float]) -> Tuple[float, float, float, float]:
+def _wxyz_to_xyzw(
+    q_wxyz: Tuple[float, float, float, float],
+) -> Tuple[float, float, float, float]:
     w, x, y, z = q_wxyz
     return (x, y, z, w)
 
 
-def _xyzw_to_wxyz(q_xyzw: Tuple[float, float, float, float]) -> Tuple[float, float, float, float]:
+def _xyzw_to_wxyz(
+    q_xyzw: Tuple[float, float, float, float],
+) -> Tuple[float, float, float, float]:
     x, y, z, w = q_xyzw
     return (w, x, y, z)
 
 
-def _quat_normalize_xyzw(q: Tuple[float, float, float, float]) -> Tuple[float, float, float, float]:
+def _quat_normalize_xyzw(
+    q: Tuple[float, float, float, float],
+) -> Tuple[float, float, float, float]:
     x, y, z, w = q
     m = np.sqrt(x * x + y * y + z * z + w * w)
     if m == 0:
@@ -80,8 +90,9 @@ def _quat_normalize_xyzw(q: Tuple[float, float, float, float]) -> Tuple[float, f
     return (x / m, y / m, z / m, w / m)
 
 
-def _quat_multiply_xyzw(q1: Tuple[float, float, float, float],
-                        q2: Tuple[float, float, float, float]) -> Tuple[float, float, float, float]:
+def _quat_multiply_xyzw(
+    q1: Tuple[float, float, float, float], q2: Tuple[float, float, float, float]
+) -> Tuple[float, float, float, float]:
     """Hamilton product q = q1 ⊗ q2 in xyzw order."""
     x1, y1, z1, w1 = q1
     x2, y2, z2, w2 = q2
@@ -144,7 +155,7 @@ def _module_hitpoints_root() -> str:
 		UPGRADESAPPLIED
 		{
 		}
-	}""".strip('\n')
+	}""".strip("\n")
 
 
 def _module_hitpoints_panel() -> str:
@@ -199,12 +210,14 @@ def _module_hitpoints_panel() -> str:
 		UPGRADESAPPLIED
 		{
 		}
-	}""".strip('\n')
+	}""".strip("\n")
 
 
-def _module_adjustable_from_dims(kind: str, length: float, width: float, scalene_width: float) -> str:
-    
-    if kind == 'square':
+def _module_adjustable_from_dims(
+    kind: str, length: float, width: float, scalene_width: float
+) -> str:
+
+    if kind == "square":
         return f"""	MODULE
 	{{
 		name = BDAdjustableArmor
@@ -225,11 +238,11 @@ def _module_adjustable_from_dims(kind: str, length: float, width: float, scalene
 		UPGRADESAPPLIED
 		{{
 		}}
-	}}""".strip('\n')
+	}}""".strip("\n")
     else:  # scalene (handles both isosceles and true scalene)
         # ALWAYS use scaleneTri = True for maximum flexibility
         # For isosceles: Width = scaleneWidth (visually identical)
-        # For scalene: Width ≠ scaleneWidth  
+        # For scalene: Width ≠ scaleneWidth
         return f"""	MODULE
 	{{
 		name = BDAdjustableArmor
@@ -250,7 +263,7 @@ def _module_adjustable_from_dims(kind: str, length: float, width: float, scalene
 		UPGRADESAPPLIED
 		{{
 		}}
-	}}""".strip('\n')
+	}}""".strip("\n")
 
 
 def _module_mirror() -> str:
@@ -268,7 +281,7 @@ def _module_mirror() -> str:
 		UPGRADESAPPLIED
 		{
 		}
-	}""".strip('\n')
+	}""".strip("\n")
 
 
 def _module_variants() -> str:
@@ -287,7 +300,7 @@ def _module_variants() -> str:
 		UPGRADESAPPLIED
 		{
 		}
-	}""".strip('\n')
+	}""".strip("\n")
 
 
 def _module_tu_variant() -> str:
@@ -309,7 +322,7 @@ def _module_tu_variant() -> str:
 		UPGRADESAPPLIED
 		{
 		}
-	}""".strip('\n')
+	}""".strip("\n")
 
 
 def _module_recolor() -> str:
@@ -327,7 +340,7 @@ def _module_recolor() -> str:
 		UPGRADESAPPLIED
 		{
 		}
-	}""".strip('\n')
+	}""".strip("\n")
 
 
 def _module_cargo() -> str:
@@ -349,7 +362,7 @@ def _module_cargo() -> str:
 		UPGRADESAPPLIED
 		{
 		}
-	}""".strip('\n')
+	}""".strip("\n")
 
 
 def _module_texture() -> str:
@@ -369,7 +382,7 @@ def _module_texture() -> str:
 		UPGRADESAPPLIED
 		{
 		}
-	}""".strip('\n')
+	}""".strip("\n")
 
 
 def _actions_block_root() -> list[str]:
@@ -428,7 +441,7 @@ def _actions_block_root() -> list[str]:
         "\t\t\tactive = False",
         "\t\t\twasActiveBeforePartWasAdjusted = False",
         "\t\t}",
-        "\t}"
+        "\t}",
     ]
 
 
@@ -484,48 +497,150 @@ def _actions_block_panel() -> list[str]:
         "\t\t\tactive = False",
         "\t\t\twasActiveBeforePartWasAdjusted = False",
         "\t\t}",
-        "\t}"
+        "\t}",
     ]
 
 
-def write_craft(
-    panels: Iterable[Panel], 
-    output_path: str | Path,
-    armor_thickness_mm: float = 25.0,
-    armor_type: str = "Hull Steel",
-    *,
-    apply_centering: bool = True,
-    apply_mapping: bool = True,  # Enable to apply scaling from config
-    apply_ksp_fix: bool = False,  # ⚠️ LOCKED: DO NOT CHANGE - BREAKS ORIENTATIONS!
-    mapping_config_path: Optional[str] = "tools/panel_frame.json",
-) -> None:
-    """Write panels to a KSP .craft file matching model exactly."""
-    
-    panels = list(panels)
-    if not panels:
-        raise ValueError("No panels to write")
-    
-    # Load mapping/scaling config
-    cfg = _load_panel_frame_config(Path(mapping_config_path)) if mapping_config_path else _load_panel_frame_config(Path('tools/panel_frame.json'))
+def _calculate_panel_position(
+    panel: Panel,
+    mesh_centroid: np.ndarray,
+    cfg: Dict[str, Any],
+    apply_centering: bool,
+    apply_ksp_fix: bool,
+) -> Tuple[float, float, float, float, float, float]:
+    """
+    Calculate panel position in world space, accounting for centering and coordinate fixes.
 
-    # Calculate proper centering from actual panel positions (optional)
-    all_centers = np.array([panel.center for panel in panels])
-    mesh_centroid = all_centers.mean(axis=0) if apply_centering else np.zeros(3)
-    
-    # Use sequential ID generation (BREAKTHROUGH FIX!)
-    id_gen = IDGenerator()
-    root_id = id_gen.next_part_id()
-    root_pid = id_gen.next_persistent_id()
-    panel_data = [(panel, id_gen.next_part_id(), id_gen.next_persistent_id()) for panel in panels]
-    
-    lines = [
+    Returns: (pos_x, pos_y, pos_z, pos_x_off, pos_y_off, pos_z_off)
+    The first three are before origin offset, the last three are after.
+    """
+    # Apply KSP coordinate system fix first (empirically determined from testing)
+    panel_center = panel.center
+    panel_basis = panel.basis
+
+    if apply_ksp_fix and should_apply_coordinate_fix():
+        panel_center, panel_basis = apply_ksp_coordinate_fix(panel_center, panel_basis)
+
+    # Convert panel center to KSP position relative to root (DYNAMIC CENTERING FIX!)
+    x, y, z = panel_center
+
+    if apply_centering:
+        # Use the same scale factor as dimensions for true mathematical similarity
+        ds = cfg.get("dim_scale", {"scale_factor": 1.0})
+        position_scale = float(ds.get("scale_factor", 1.0))
+        pos_x = (x - mesh_centroid[0]) * position_scale
+        pos_y = cfg["root_offset"][1] + (y - mesh_centroid[1]) * position_scale
+        pos_z = (z - mesh_centroid[2]) * position_scale
+    else:
+        pos_x = x + cfg["root_offset"][0]
+        pos_y = y + cfg["root_offset"][1]
+        pos_z = z + cfg["root_offset"][2]
+
+    # Apply optional local-origin offset in world frame if provided
+    origin_local = cfg.get("origin_local")
+    if isinstance(origin_local, list) and len(origin_local) == 3:
+        try:
+            # rotation matrix is panel_basis (or mapped_basis, but we use original)
+            R = panel_basis
+            ox, oy, oz = (
+                float(origin_local[0]),
+                float(origin_local[1]),
+                float(origin_local[2]),
+            )
+            off = R @ np.array([ox, oy, oz], dtype=float)
+            pos_x_off = pos_x - off[0]
+            pos_y_off = pos_y - off[1]
+            pos_z_off = pos_z - off[2]
+        except Exception:
+            pos_x_off, pos_y_off, pos_z_off = pos_x, pos_y, pos_z
+    else:
+        pos_x_off, pos_y_off, pos_z_off = pos_x, pos_y, pos_z
+
+    return pos_x, pos_y, pos_z, pos_x_off, pos_y_off, pos_z_off
+
+
+def _calculate_panel_rotation(
+    panel: Panel,
+    cfg: Dict[str, Any],
+    apply_mapping: bool,
+) -> Tuple[float, float, float, float]:
+    """
+    Calculate panel rotation quaternion in xyzw format.
+
+    ⚠️ PERFECT ORIENTATIONS - This preserves the exact Unity coordinate system that works.
+    DO NOT MODIFY THIS LOGIC without extensive testing!
+    """
+    # ⚠️ PERFECT ORIENTATIONS - DO NOT MODIFY THIS SECTION! ⚠️
+    # This preserves the exact Unity coordinate system that works
+    mapped_basis = panel.basis
+    # LOCKED: Coordinate mapping disabled to preserve orientations
+    # if apply_mapping:
+    #     # Prefer signed-permutation S; fallback to general M
+    #     S = np.array(cfg.get('S', []), dtype=float)
+    #     M = np.array(cfg.get('M', []), dtype=float)
+    #     if S.shape == (3, 3):
+    #         mapped_basis = mapped_basis @ S
+    #     elif M.shape == (3, 3):
+    #         mapped_basis = mapped_basis @ M
+
+    qw, qx, qy, qz = quaternion_from_basis(mapped_basis)
+    # Convert to xyzw
+    q_xyzw = (qx, qy, qz, qw)
+
+    # Optional post-rotation
+    q_post = cfg.get("Q_post")
+    if isinstance(q_post, list) and len(q_post) == 4:
+        q_xyzw = _quat_multiply_xyzw(q_xyzw, tuple(float(v) for v in q_post))
+
+    return q_xyzw
+
+
+def _calculate_scaled_panel_dimensions(
+    panel_dims: Tuple[float, float, float],
+    scale_factor: float,
+) -> Tuple[float, float, float]:
+    """
+    Scale panel dimensions by the given scale factor.
+
+    BD Armory expects dimensions to be 2x the half-widths.
+    This function handles the scaling and BD conversion correctly.
+    """
+    in_length, in_width, in_scalene_width = panel_dims
+
+    # Scale the length
+    out_length = float(in_length) * scale_factor
+    current_base_total = float(in_width) + float(in_scalene_width)
+
+    if current_base_total > 0:
+        # Calculate proportion of each segment
+        left_proportion = float(in_width) / current_base_total
+
+        # For BD Armory: handle symmetric vs asymmetric triangles
+        if abs(left_proportion - 0.5) < 0.01:  # Nearly symmetric (within 1%)
+            # Symmetric triangle: BD Armory expects 2x the half-width values
+            out_width = float(in_width) * scale_factor * 2.0
+            out_scalene_width = float(in_scalene_width) * scale_factor * 2.0
+        else:
+            # Asymmetric triangle: BD Armory expects 2x the half-width values
+            out_width = float(in_width) * scale_factor * 2.0
+            out_scalene_width = float(in_scalene_width) * scale_factor * 2.0
+    else:
+        out_width = scale_factor
+        out_scalene_width = scale_factor
+
+    return out_length, out_width, out_scalene_width
+
+
+def _generate_craft_header(root_id: int, persistent_id: int) -> list[str]:
+    """Generate the craft file header lines."""
+    return [
         f"ship = SlopForge_{root_id}",
         "version = 1.12.5",
         "description =",
-        "type = SPH", 
+        "type = SPH",
         "size = 2,2,2",
         "steamPublishedFileId = 0",
-        f"persistentId = {id_gen.next_persistent_id()}",
+        f"persistentId = {persistent_id}",
         "rot = 0,0,0,0",
         "missionFlag = Squad/Flags/default",
         "vesselType = Debris",
@@ -533,8 +648,17 @@ def write_craft(
         "OverrideActionControl = 0,0,0,0",
         "OverrideAxisControl = 0,0,0,0",
         "OverrideGroupNames = ,,,",
-        
-        # ROOT PART (strutCube)
+    ]
+
+
+def _generate_root_part_lines(
+    root_id: int,
+    root_pid: int,
+    cfg: Dict[str, Any],
+    panel_data: list[Tuple[Panel, int, int]],
+) -> list[str]:
+    """Generate all lines for the root part (strutCube)."""
+    lines = [
         "PART",
         "{",
         f"\tpart = strutCube_{root_id}",
@@ -562,216 +686,230 @@ def write_craft(
         "\tmodMass = 0",
         "\tmodSize = 0,0,0",
     ]
-    
+
     # Link all panels to root
     for panel, part_id, _ in panel_data:
-        part_name = "BD.PanelArmor" if panel.kind == 'square' else "BD.PanelArmorIsoTri"
+        part_name = "BD.PanelArmor" if panel.kind == "square" else "BD.PanelArmorIsoTri"
         lines.append(f"\tlink = {part_name}_{part_id}")
-    
-    lines.extend([
-        "\tattN = top,Null_0_0|0.128734395|0_0|1|0_0|0.128734395|0_0|1|0",
-        "\tattN = bottom,Null_0_0|-0.128734395|0_0|-1|0_0|-0.128734395|0_0|-1|0",
-        "\tEVENTS",
-        "\t{",
-        "\t}",
-    ])
-    
-    # Add root ACTIONS
-    lines.extend(_actions_block_root())
-    
-    lines.extend([
-        "\tPARTDATA",
-        "\t{",
-        "\t}",
-        "\t" + _module_cargo(),
-        "\t" + _module_hitpoints_root(),  # Using root version with Armor = 10
-        "\t" + _module_texture(),
-        "\t" + _module_recolor(),
-        "}"
-    ])
-    
-    # Get scaling configuration once for both positions and dimensions
-    ds = cfg.get('dim_scale', {"scale_factor": 1.0})
-    
-    # PANEL PARTS
-    for idx, (panel, part_id, persistent_id) in enumerate(panel_data):
-        # Apply KSP coordinate system fix first (empirically determined from testing)
-        panel_center = panel.center
-        panel_basis = panel.basis
-        
-        if apply_ksp_fix and should_apply_coordinate_fix():
-            panel_center, panel_basis = apply_ksp_coordinate_fix(panel_center, panel_basis)
-        
-        # Convert panel center to KSP position relative to root (DYNAMIC CENTERING FIX!)
-        x, y, z = panel_center
-        
-        if apply_centering:
-            # Use the same scale factor as dimensions for true mathematical similarity
-            position_scale = float(ds.get('scale_factor', ds.get('base_scale', ds.get('width', 5.0))))
-            pos_x = (x - mesh_centroid[0]) * position_scale
-            pos_y = cfg['root_offset'][1] + (y - mesh_centroid[1]) * position_scale
-            pos_z = (z - mesh_centroid[2]) * position_scale
-        else:
-            pos_x, pos_y, pos_z = x + cfg['root_offset'][0], y + cfg['root_offset'][1], z + cfg['root_offset'][2]
-        
-        # ⚠️ PERFECT ORIENTATIONS - DO NOT MODIFY THIS SECTION! ⚠️
-        # This preserves the exact Unity coordinate system that works
-        mapped_basis = panel_basis
-        # LOCKED: Coordinate mapping disabled to preserve orientations
-        # if apply_mapping:
-        #     # Prefer signed-permutation S; fallback to general M
-        #     S = np.array(cfg.get('S', []), dtype=float)
-        #     M = np.array(cfg.get('M', []), dtype=float)
-        #     if S.shape == (3, 3):
-        #         mapped_basis = mapped_basis @ S
-        #     elif M.shape == (3, 3):
-        #         mapped_basis = mapped_basis @ M
-        qw, qx, qy, qz = quaternion_from_basis(mapped_basis)
-        # Convert to xyzw
-        q_xyzw = (qx, qy, qz, qw)
-        # Optional post-rotation
-        q_post = cfg.get('Q_post')
-        if isinstance(q_post, list) and len(q_post) == 4:
-            q_xyzw = _quat_multiply_xyzw(q_xyzw, tuple(float(v) for v in q_post))
 
-        # Allow explicit overrides for precision tests (e.g., tetrahedron 1:1)
-        if panel.override_pos is not None:
-            pos_x, pos_y, pos_z = panel.override_pos
-        if panel.override_rot_xyzw is not None:
-            # panel.override_rot_xyzw is (x,y,z,w)
-            q_xyzw = panel.override_rot_xyzw
-        # KSP expects x,y,z,w order (not w,x,y,z)!
-        
-        # Panel part name - isosceles and scalene both use BD.PanelArmorIsoTri
-        part_name = "BD.PanelArmor" if panel.kind == 'square' else "BD.PanelArmorIsoTri"
-
-        # Apply optional local-origin offset in world frame if provided
-        origin_local = cfg.get('origin_local')
-        if isinstance(origin_local, list) and len(origin_local) == 3:
-            try:
-                # rotation matrix is mapped_basis
-                R = mapped_basis
-                ox, oy, oz = float(origin_local[0]), float(origin_local[1]), float(origin_local[2])
-                off = R @ np.array([ox, oy, oz], dtype=float)
-                pos_x_off = pos_x - off[0]
-                pos_y_off = pos_y - off[1]
-                pos_z_off = pos_z - off[2]
-            except Exception:
-                pos_x_off, pos_y_off, pos_z_off = pos_x, pos_y, pos_z
-        else:
-            pos_x_off, pos_y_off, pos_z_off = pos_x, pos_y, pos_z
-
-        lines.extend([
-            "PART",
-            "{",
-            f"\tpart = {part_name}_{part_id}",
-            "\tpartName = Part",
-            f"\tpersistentId = {persistent_id}",
-            f"\tpos = {pos_x_off},{pos_y_off},{pos_z_off}",
-            "\tattPos = 0,0,0",
-            "\tattPos0 = 0,0,0",
-            f"\trot = {q_xyzw[0]},{q_xyzw[1]},{q_xyzw[2]},{q_xyzw[3]}",
-            (
-                f"\tattRot = {panel.override_attRot_xyzw[0]},{panel.override_attRot_xyzw[1]},{panel.override_attRot_xyzw[2]},{panel.override_attRot_xyzw[3]}"
-                if hasattr(panel, 'override_attRot_xyzw') and panel.override_attRot_xyzw is not None
-                else (
-                    f"\tattRot = {cfg.get('attRot',[0,0,0,1])[0]},{cfg.get('attRot',[0,0,0,1])[1]},{cfg.get('attRot',[0,0,0,1])[2]},{cfg.get('attRot',[0,0,0,1])[3]}"
-                )
-            ),
-            (
-                f"\tattRot0 = {panel.override_attRot0_xyzw[0]},{panel.override_attRot0_xyzw[1]},{panel.override_attRot0_xyzw[2]},{panel.override_attRot0_xyzw[3]}"
-                if hasattr(panel, 'override_attRot0_xyzw') and panel.override_attRot0_xyzw is not None
-                else (
-                    f"\tattRot0 = {cfg.get('attRot0',[0,0,0,1])[0]},{cfg.get('attRot0',[0,0,0,1])[1]},{cfg.get('attRot0',[0,0,0,1])[2]},{cfg.get('attRot0',[0,0,0,1])[3]}"
-                )
-            ),
-            "\tmir = 1,1,1",
-            "\tsymMethod = Radial",
-            "\tautostrutMode = Off",
-            "\trigidAttachment = False",
-            "\tistg = -1",
-            "\tresPri = 0",
-            "\tdstg = 0",
-            "\tsidx = -1",
-            "\tsqor = -1",
-            "\tsepI = -1",
-            "\tattm = 1",
-            "\tsameVesselCollision = False",
-            "\tmodCost = 5",
-            "\tmodMass = 0.0337500013",
-            "\tmodSize = 0,0,0",
-            f"\tsrfN = srfAttach,strutCube_{root_id},cubestrut,0|0|0.5,0|0|-1,0|0|0.5",
-            "\tattN = right,Null_0_0|0|0.5_0|0|1_0|0|0.5_0|0|1",
-            "\tattN = top,Null_0_0.25|0|0_1|0|-0.5_0.25|0|0_1|0|-0.5",
-            "\tattN = bottom,Null_0_-0.25|0|0_-1|0|-0.5_-0.25|0|0_-1|0|-0.5",
-        ])
-        
-        # Symmetry disabled: write one part per triangle only (no synthetic sym links)
-        
-        # Build module blocks with proportional scaling
-        # Scale ALL dimensions proportionally to preserve triangle geometry
-        in_length, in_width, in_scalene_width = panel.dims
-        
-        # Get the scale factor - this scales the entire triangle proportionally
-        scale_factor = float(ds.get('scale_factor', ds.get('base_scale', ds.get('width', 1.0))))
-        
-        # Scale all dimensions by the same factor to preserve aspect ratios
-        out_length = float(in_length) * scale_factor
-        current_base_total = float(in_width) + float(in_scalene_width)
-        
-        if current_base_total > 0:
-            # Calculate proportion of each segment 
-            left_proportion = float(in_width) / current_base_total
-            right_proportion = float(in_scalene_width) / current_base_total
-            
-            # Scale the base proportionally
-            scaled_base_total = current_base_total * scale_factor
-            
-            # For BD Armory: handle symmetric vs asymmetric triangles
-            if abs(left_proportion - 0.5) < 0.01:  # Nearly symmetric (within 1%)
-                # Symmetric triangle: BD Armory expects 2x the half-width values
-                # scaled_base_total already includes scale_factor, just add BD 2x factor
-                out_width = float(in_width) * scale_factor * 2.0
-                out_scalene_width = float(in_scalene_width) * scale_factor * 2.0
-            else:
-                # Asymmetric triangle: BD Armory expects 2x the half-width values
-                # Our in_width/in_scalene_width are already half-widths, so multiply by 2
-                out_width = float(in_width) * scale_factor * 2.0
-                out_scalene_width = float(in_scalene_width) * scale_factor * 2.0
-        else:
-            out_width = scale_factor
-            out_scalene_width = scale_factor
-
-        lines.extend([
+    lines.extend(
+        [
+            "\tattN = top,Null_0_0|0.128734395|0_0|1|0_0|0.128734395|0_0|1|0",
+            "\tattN = bottom,Null_0_0|-0.128734395|0_0|-1|0_0|-0.128734395|0_0|-1|0",
             "\tEVENTS",
             "\t{",
             "\t}",
-        ])
-        
-        # Add panel ACTIONS
-        lines.extend(_actions_block_panel())
-        
-        lines.extend([
+        ]
+    )
+
+    # Add root ACTIONS
+    lines.extend(_actions_block_root())
+
+    lines.extend(
+        [
             "\tPARTDATA",
             "\t{",
             "\t}",
-            "\t" + _module_hitpoints_panel(),  # Using panel version with Armor = 25
-            "\t" + _module_adjustable_from_dims(panel.kind, out_length, out_scalene_width, out_width),
+            "\t" + _module_cargo(),
+            "\t" + _module_hitpoints_root(),
+            "\t" + _module_texture(),
+            "\t" + _module_recolor(),
+            "}",
+        ]
+    )
+
+    return lines
+
+
+def _generate_panel_part_lines(
+    panel: Panel,
+    part_id: int,
+    persistent_id: int,
+    root_id: int,
+    pos_x: float,
+    pos_y: float,
+    pos_z: float,
+    q_xyzw: Tuple[float, float, float, float],
+    cfg: Dict[str, Any],
+    scale_factor: float,
+) -> list[str]:
+    """Generate all lines for a single panel part."""
+    # Panel part name - isosceles and scalene both use BD.PanelArmorIsoTri
+    part_name = "BD.PanelArmor" if panel.kind == "square" else "BD.PanelArmorIsoTri"
+
+    # Calculate scaled dimensions
+    out_length, out_width, out_scalene_width = _calculate_scaled_panel_dimensions(
+        panel.dims, scale_factor
+    )
+
+    # Get attRot values, preferring overrides
+    if (
+        hasattr(panel, "override_attRot_xyzw")
+        and panel.override_attRot_xyzw is not None
+    ):
+        attRot_xyzw = panel.override_attRot_xyzw
+    else:
+        attRot_xyzw = cfg.get("attRot", [0, 0, 0, 1])
+
+    if (
+        hasattr(panel, "override_attRot0_xyzw")
+        and panel.override_attRot0_xyzw is not None
+    ):
+        attRot0_xyzw = panel.override_attRot0_xyzw
+    else:
+        attRot0_xyzw = cfg.get("attRot0", [0, 0, 0, 1])
+
+    lines = [
+        "PART",
+        "{",
+        f"\tpart = {part_name}_{part_id}",
+        "\tpartName = Part",
+        f"\tpersistentId = {persistent_id}",
+        f"\tpos = {pos_x},{pos_y},{pos_z}",
+        "\tattPos = 0,0,0",
+        "\tattPos0 = 0,0,0",
+        f"\trot = {q_xyzw[0]},{q_xyzw[1]},{q_xyzw[2]},{q_xyzw[3]}",
+        f"\tattRot = {attRot_xyzw[0]},{attRot_xyzw[1]},{attRot_xyzw[2]},{attRot_xyzw[3]}",
+        f"\tattRot0 = {attRot0_xyzw[0]},{attRot0_xyzw[1]},{attRot0_xyzw[2]},{attRot0_xyzw[3]}",
+        "\tmir = 1,1,1",
+        "\tsymMethod = Radial",
+        "\tautostrutMode = Off",
+        "\trigidAttachment = False",
+        "\tistg = -1",
+        "\tresPri = 0",
+        "\tdstg = 0",
+        "\tsidx = -1",
+        "\tsqor = -1",
+        "\tsepI = -1",
+        "\tattm = 1",
+        "\tsameVesselCollision = False",
+        "\tmodCost = 5",
+        "\tmodMass = 0.0337500013",
+        "\tmodSize = 0,0,0",
+        f"\tsrfN = srfAttach,strutCube_{root_id},cubestrut,0|0|0.5,0|0|-1,0|0|0.5",
+        "\tattN = right,Null_0_0|0|0.5_0|0|1_0|0|0.5_0|0|1",
+        "\tattN = top,Null_0_0.25|0|0_1|0|-0.5_0.25|0|0_1|0|-0.5",
+        "\tattN = bottom,Null_0_-0.25|0|0_-1|0|-0.5_-0.25|0|0_-1|0|-0.5",
+        "\tEVENTS",
+        "\t{",
+        "\t}",
+    ]
+
+    # Add panel ACTIONS
+    lines.extend(_actions_block_panel())
+
+    lines.extend(
+        [
+            "\tPARTDATA",
+            "\t{",
+            "\t}",
+            "\t" + _module_hitpoints_panel(),
+            "\t"
+            + _module_adjustable_from_dims(
+                panel.kind, out_length, out_scalene_width, out_width
+            ),
             "\t" + _module_mirror(),
             "\t" + _module_variants(),
             "\t" + _module_tu_variant(),
             "\t" + _module_recolor(),
-            "}"
-        ])
-    
+            "}",
+        ]
+    )
+
+    return lines
+
+
+def write_craft(
+    panels: Iterable[Panel],
+    output_path: str | Path,
+    armor_thickness_mm: float = 25.0,
+    armor_type: str = "Hull Steel",
+    *,
+    apply_centering: bool = True,
+    apply_mapping: bool = True,  # Enable to apply scaling from config
+    apply_ksp_fix: bool = False,  # ⚠️ LOCKED: DO NOT CHANGE - BREAKS ORIENTATIONS!
+    mapping_config_path: Optional[str] = "tools/panel_frame.json",
+) -> None:
+    """Write panels to a KSP .craft file matching model exactly."""
+
+    panels = list(panels)
+    if not panels:
+        raise ValueError("No panels to write")
+
+    # Load mapping/scaling config
+    cfg = (
+        _load_panel_frame_config(Path(mapping_config_path))
+        if mapping_config_path
+        else _load_panel_frame_config(Path("tools/panel_frame.json"))
+    )
+
+    # Calculate proper centering from actual panel positions (optional)
+    all_centers = np.array([panel.center for panel in panels])
+    mesh_centroid = all_centers.mean(axis=0) if apply_centering else np.zeros(3)
+
+    # Use sequential ID generation (BREAKTHROUGH FIX!)
+    id_gen = IDGenerator()
+    root_id = id_gen.next_part_id()
+    root_pid = id_gen.next_persistent_id()
+    panel_data = [
+        (panel, id_gen.next_part_id(), id_gen.next_persistent_id()) for panel in panels
+    ]
+
+    # Build the craft file
+    lines = []
+
+    # Header
+    lines.extend(_generate_craft_header(root_id, id_gen.next_persistent_id()))
+
+    # Root part
+    lines.extend(_generate_root_part_lines(root_id, root_pid, cfg, panel_data))
+
+    # Get scaling configuration once for both positions and dimensions
+    ds = cfg.get("dim_scale", {"scale_factor": 1.0})
+    scale_factor = float(ds.get("scale_factor", 1.0))
+
+    # PANEL PARTS
+    for idx, (panel, part_id, persistent_id) in enumerate(panel_data):
+        # Allow explicit overrides for precision tests (e.g., tetrahedron 1:1)
+        if panel.override_pos is not None:
+            pos_x, pos_y, pos_z = panel.override_pos
+            pos_x_off, pos_y_off, pos_z_off = pos_x, pos_y, pos_z
+        else:
+            pos_x, pos_y, pos_z, pos_x_off, pos_y_off, pos_z_off = (
+                _calculate_panel_position(
+                    panel, mesh_centroid, cfg, apply_centering, apply_ksp_fix
+                )
+            )
+
+        # Calculate rotation
+        if panel.override_rot_xyzw is not None:
+            q_xyzw = panel.override_rot_xyzw
+        else:
+            q_xyzw = _calculate_panel_rotation(panel, cfg, apply_mapping)
+
+        # Generate this panel's lines
+        panel_lines = _generate_panel_part_lines(
+            panel,
+            part_id,
+            persistent_id,
+            root_id,
+            pos_x_off,
+            pos_y_off,
+            pos_z_off,
+            q_xyzw,
+            cfg,
+            scale_factor,
+        )
+        lines.extend(panel_lines)
+
     # Write file with CRLF line endings (Windows format)
     output_path = Path(output_path)
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    
+
     # Join with \r\n for Windows line endings and add final newline
-    content = '\r\n'.join(lines) + '\r\n'
-    
+    content = "\r\n".join(lines) + "\r\n"
+
     # Write with explicit encoding (newline parameter not available in older Python)
-    with open(output_path, 'w', encoding='utf-8', newline='') as f:
+    with open(output_path, "w", encoding="utf-8", newline="") as f:
         f.write(content)
     print(f"Generated craft file: {output_path} (with CRLF line endings)")

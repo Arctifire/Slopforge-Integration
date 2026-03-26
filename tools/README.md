@@ -1,52 +1,30 @@
 # SlopForge Tools Directory
 
-This directory contains testing, debugging, and analysis tools for SlopForge.
+This directory contains essential runtime tools and configuration for SlopForge.
 
-## 🧪 Active Test Files
+## 📁 Current Contents
 
-### Core API Testing
-- **`test_core_api.py`** - Tests the new high-level core API (`convert_mesh_to_craft()`)
-- **`final_verification_system.py`** - Comprehensive verification with 100% accuracy testing
+### Runtime Configuration
+- **`panel_frame.json`** - Coordinate system mappings and panel frame configuration (required for craft generation)
 
-### Debugging & Analysis  
-- **`debug_triangle_orientations.py`** - Debug triangle orientation issues
+### Validation Tools
 - **`verify_craft.py`** - Compare and validate KSP craft files
-- **`compare_pipeline_approaches.py`** - Compare different pipeline approaches
 
-### Documentation
-- **`refactoring_summary.py`** - Summary of core functionality refactoring
-- **`summarize_fixes.py`** - Summary of critical orientation and syntax fixes
-- **`final_system_test_summary.py`** - Final system validation results
+## 🗂️ Archived Tools
 
-### Legacy Configuration
-- **`panel_frame.json`** - Legacy configuration file (kept for reference)
-
-## 🗑️ Cleaned Up (35 files removed)
-
-All obsolete test files have been removed, including:
-- Legacy calibration scripts (`fit_panel_frame_*.py`)
-- Superseded verification tools (`verify_icosahedron_*.py`) 
-- Old pipeline tests (`test_*_pipeline.py`)
-- Deprecated analysis tools (`analyze_*.py`)
-- Obsolete generation scripts (`generate_*.py`)
+All development and debugging tools have been moved to `archive/tools/` for preservation:
+- Debug scripts (`debug_*.py`)
+- Test utilities (`test_*.py`) 
+- Analysis tools (`final_*.py`)
+- Refactoring documentation (`refactoring_*.py`)
 
 ## 🎯 Usage
 
-**For new development**, use the core API:
-```python
-from core import convert_mesh_to_craft
+**For runtime**, the `panel_frame.json` is automatically loaded by the craft writer.
 
-result = convert_mesh_to_craft(
-    input_path="model.obj",
-    output_path="ship.craft", 
-    target_parts=100
-)
-```
-
-**For testing**, run:
+**For validation**, run:
 ```bash
-python tools/test_core_api.py
-python tools/final_verification_system.py
+python tools/verify_craft.py craft_file.craft
 ```
 
 **For debugging**, use:

@@ -43,7 +43,7 @@
 ### 2) Generate Hull
 ```bash
 # CLI (recommended)
-python -m cli.main --input your_ship.stl --output output/MyShip.craft --target-parts 100
+./slopforge -i your_ship.stl -s 0.1 -o output/MyShip.craft
 
 # UI (basic)
 streamlit run ui/app.py

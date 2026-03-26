@@ -49,12 +49,12 @@ This document outlines the completed Blender-in-the-loop pipeline for SlopForge 
 - `streamlit run ui/app.py`
 
 ### CLI
-- `python -m cli.main --input samples/hull.obj --output output/MyShip.craft --target-parts 250`
+- `python slopforge.py -i samples/hull.obj -o output/MyShip.craft --scale 1.0`
 
 ## Windows Packaging
 
 - PyInstaller:
-  - `pyinstaller --noconfirm --clean --onefile --name SlopForge cli/main.py`
+  - `pyinstaller --noconfirm --clean --onefile --name SlopForge slopforge.py`
 - If flagged by SmartScreen, distribute `--onefolder` or sign.
 
 ## KSP Validation

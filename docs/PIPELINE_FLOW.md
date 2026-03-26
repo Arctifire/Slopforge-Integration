@@ -15,7 +15,7 @@ result = convert_mesh_to_craft(
 
 ### Option 2: CLI
 ```bash
-python -m cli.main --input icosahedron.obj --output ship.craft --target-parts 100
+python slopforge.py -i icosahedron.obj -o ship.craft --scale 1.0
 ```
 
 ### Option 3: Detailed Control
