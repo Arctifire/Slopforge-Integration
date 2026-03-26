@@ -1,86 +1,65 @@
-# SlopForge - Simple Usage Guide
+# SlopForge Usage
 
-## Quick Start
-
-Convert any OBJ file to a KSP craft using BD Armory panels:
-
-```bash
-python slopforge.py -i examples/cube.obj -s 0.1 -o test.craft
-```
-
-## Command Format
+## Basic command
 
 ```bash
 python slopforge.py -i <input_file> -s <min_area> -o <output_file> [--scale <factor>]
 ```
 
-### Parameters
+## Parameters
 
-- **`-i, --input`** - Path to your OBJ file
-- **`-s, --size`** - Minimum triangle area (smaller triangles get removed)
-- **`-o, --output`** - Name of the output craft file (saved to `output/` folder)
-- **`--scale`** - Scale factor for the entire model (default: 1.0, optional)
+| Flag | Description |
+|------|-------------|
+| `-i, --input` | Path to your OBJ or STL file |
+| `-s, --size` | Minimum triangle area — controls detail level |
+| `-o, --output` | Output filename (saved to `output/` folder) |
+| `--scale` | Overall size multiplier (default: 1.0) |
 
-### Area Threshold Guide
+## `-s` detail level guide
 
-The `-s` parameter controls detail level:
-
-| Value | Result | Use Case |
-|-------|--------|----------|
+| Value | Result | When to use |
+|-------|--------|-------------|
 | `0.01` | Very detailed | Small, intricate models |
 | `0.05` | Detailed | Standard models |
-| `0.1` | Balanced | Most models (default) |
-| `0.2` | Simplified | Large models, fewer parts |
-| `0.5` | Very simplified | Huge models, performance |
+| `0.1` | Balanced | Good starting point for most models |
+| `0.2` | Simplified | Large models where part count matters |
+| `0.5` | Rough | Huge models, prioritizing performance |
 
-### Scale Factor Guide
+Start at `0.1` and adjust from there.
 
-The `--scale` parameter controls overall size:
+## `--scale` guide
 
-| Value | Result | Use Case |
-|-------|--------|----------|
+| Value | Result | When to use |
+|-------|--------|-------------|
 | `0.5` | Half size | Small fighters, drones |
-| `1.0` | Original size | Standard models (default) |
-| `2.0` | Double size | Capital ships, stations |
-| `5.0` | 5x larger | Massive structures |
+| `1.0` | Original | Default |
+| `2.0` | Double | Capital ships |
+| `5.0` | 5x | Massive structures |
 
 ## Examples
 
-### Simple Ship
 ```bash
+# Simple ship
 python slopforge.py -i ship.obj -s 0.1 -o my_ship.craft
-```
 
-### Large Detailed Tank
-```bash
+# Detailed tank at 2x scale
 python slopforge.py -i tank.obj -s 0.05 --scale 2.0 -o big_tank.craft
-```
 
-### Small Simplified Fighter
-```bash
-python slopforge.py -i fighter.obj -s 0.2 --scale 0.5 -o small_fighter.craft
-```
+# Small fighter at half scale
+python slopforge.py -i fighter.obj -s 0.2 --scale 0.5 -o fighter.craft
 
-### Massive Carrier (fewer parts, huge size)
-```bash
-python slopforge.py -i carrier.obj -s 0.3 --scale 5.0 -o mega_carrier.craft
-```
-
-## Getting Help
-
-```bash
-python slopforge.py --help
+# Large carrier with fewer parts
+python slopforge.py -i carrier.obj -s 0.3 --scale 5.0 -o carrier.craft
 ```
 
 ## Output
 
-- Craft files are saved to the `output/` directory
-- Load the `.craft` file in KSP's Vehicle Assembly Building
-- Panels use BD Armory parts, so make sure you have BD Armory installed
+Craft files go to the `output/` directory. Drop them in your KSP save's `Ships/SPH/` folder and load from the SPH.
 
-## Tips
+Requires BD Armory to be installed in KSP.
 
-- Start with the default `-s 0.1` and adjust up/down based on performance
-- Higher values = fewer parts but less detail
-- Lower values = more detail but more parts (can cause lag)
-- The tool automatically filters out tiny triangles that would cause issues
+## Help
+
+```bash
+python slopforge.py --help
+```

@@ -1,92 +1,78 @@
-# ORIENTATION LOCK CONFIGURATION
+# Orientation Configuration
 
-## ⚠️ CRITICAL: DO NOT MODIFY THESE SETTINGS ⚠️
+This documents the exact settings that produce correct panel orientations. If you're changing anything related to normals, coordinate transforms, or panel basis construction, read this first.
 
-This document locks down the exact configuration that produces PERFECT orientations.
-Any changes to these settings will break the orientation system.
+## Settings that must not change
 
-## Working Configuration (ICOSAHEDRON_RAW_UNITY.craft / ICOSAHEDRON_MANUAL_SCALED.craft)
+### Triangle normal calculation (`core/tri_to_panel.py`)
 
-### Core Settings That MUST NOT Change:
-
-1. **Triangle Normal Calculation** (`core/tri_to_panel.py`):
-   ```python
-   # PERFECT ORIENTATION FORMULA - DO NOT TOUCH!
-   edge1 = v2 - v1  # First edge
-   edge2 = v3 - v1  # Second edge
-   triangle_normal = np.cross(edge1, edge2)  # RIGHT-HAND RULE
-   
-   # Outward direction check
-   if np.dot(triangle_normal, to_outward) < 0:
-       triangle_normal = -triangle_normal
-   
-   # Unity coordinate system
-   x_axis = longest_edge_direction (projected perpendicular to normal)
-   y_axis = np.cross(triangle_normal, x_axis)  # Z × X = Y
-   z_axis = triangle_normal  # OUTWARD NORMAL
-   ```
-
-2. **Coordinate Transforms** (`core/coordinate_fix.py`):
-   ```python
-   def should_apply_ksp_fix() -> bool:
-       return False  # MUST BE FALSE - DO NOT CHANGE!
-   ```
-
-3. **Craft Writer Settings** (`core/craft_writer.py`):
-   ```python
-   apply_mapping: bool = False,  # MUST BE FALSE - DO NOT CHANGE!
-   apply_ksp_fix: bool = False,  # MUST BE FALSE - DO NOT CHANGE!
-   ```
-
-4. **Panel Frame Config** (`tools/panel_frame.json`):
-   ```json
-   {
-     "S": [[1,0,0], [0,1,0], [0,0,1]],  // IDENTITY MATRIX ONLY!
-     "Q_post": [0,0,0,1],               // NO POST-ROTATION!
-   }
-   ```
-
-5. **Mesh Processing** (`core/mesh_processor.py`):
-   ```python
-   apply_symmetry: bool = False  # DISABLED - causes orientation corruption
-   ```
-
-## What These Settings Do:
-
-- **Raw Unity Coordinate System**: Z-axis = outward normal, surfaces in XY plane
-- **No Coordinate Transforms**: Preserves pure geometric relationships
-- **Standard Cross Product**: Consistent right-hand rule for all triangles
-- **No Matrix Mappings**: Prevents rotation/flipping of coordinate axes
-- **No Symmetry Mirroring**: Avoids basis flipping issues
-
-## Scaling (Safe to Modify):
-
-Panel dimensions can be scaled WITHOUT affecting orientations:
 ```python
-# In craft_writer.py - dimension scaling only
+edge1 = v2 - v1
+edge2 = v3 - v1
+triangle_normal = np.cross(edge1, edge2)  # right-hand rule
+
+if np.dot(triangle_normal, to_outward) < 0:
+    triangle_normal = -triangle_normal
+
+x_axis = longest_edge_direction  # projected perpendicular to normal
+y_axis = np.cross(triangle_normal, x_axis)
+z_axis = triangle_normal  # outward normal
+```
+
+### Coordinate transforms (`core/coordinate_fix.py`)
+
+```python
+def should_apply_ksp_fix() -> bool:
+    return False  # must stay False
+```
+
+### Craft writer (`core/craft_writer.py`)
+
+```python
+apply_mapping: bool = False   # must stay False
+apply_ksp_fix: bool = False   # must stay False
+```
+
+### Panel frame config (`tools/panel_frame.json`)
+
+```json
+{
+  "S": [[1,0,0], [0,1,0], [0,0,1]],  // identity matrix — no transforms
+  "Q_post": [0,0,0,1]                // no post-rotation
+}
+```
+
+### Mesh processing (`core/mesh_processor.py`)
+
+```python
+apply_symmetry: bool = False  # symmetry mirroring corrupts basis orientation
+```
+
+## Why these matter
+
+The coordinate system is raw Unity space: Z-axis is the outward normal, panels lie in the XY plane. Any transforms on top of this (S matrix, KSP fix, symmetry mirroring) break that relationship and produce wrong orientations.
+
+This was figured out empirically — it's not obvious from the BD Armory docs.
+
+## What's safe to change
+
+Panel and position scaling won't affect orientations:
+
+```python
+# In craft_writer.py — fine to adjust
 out_length = float(in_length) * 3.8
-out_width = float(in_width) * 4.4  
+out_width = float(in_width) * 4.4
 out_scalene_width = float(in_scalene_width) * 4.4
 ```
 
-## DANGER ZONES - Never Touch:
+Armor thickness, material type, root offsets — all safe.
 
-1. **Triangle normal calculation** (tri_to_panel.py lines 37-56)
-2. **Basis construction** (tri_to_panel.py lines 85-90)  
-3. **Coordinate fix functions** (coordinate_fix.py)
-4. **S matrix in panel_frame.json**
-5. **apply_mapping or apply_ksp_fix flags**
+## Verifying orientations
 
-## Verification Test:
+Generate an icosahedron and check that all panels face outward from the center:
 
-To verify orientations are preserved:
-1. Generate icosahedron.obj with current settings
-2. Check that ALL panels face OUTWARD from center
-3. Compare quaternion values to ICOSAHEDRON_RAW_UNITY.craft
-4. Surfaces should be perpendicular to normals (not parallel)
+```bash
+python slopforge.py -i examples/cube.obj -s 0.1 -o test.craft
+```
 
-## Emergency Restore:
-
-If orientations break, revert to these exact files:
-- `output/ICOSAHEDRON_RAW_UNITY.craft` (working orientations)
-- `output/ICOSAHEDRON_MANUAL_SCALED.craft` (working + scaling)
+Compare against a known-good reference file if you have one from a previous working build.

@@ -1,43 +1,21 @@
-# SlopForge Tools Directory
+# tools/
 
-This directory contains essential runtime tools and configuration for SlopForge.
+Runtime config and validation utilities.
 
-## 📁 Current Contents
+## Files
 
-### Runtime Configuration
-- **`panel_frame.json`** - Coordinate system mappings and panel frame configuration (required for craft generation)
+**`panel_frame.json`** — Coordinate system mappings used by the craft writer at runtime. Don't modify this unless you're intentionally changing how panel orientations are calculated (see `ORIENTATION_LOCK_CONFIG.md` first).
 
-### Validation Tools
-- **`verify_craft.py`** - Compare and validate KSP craft files
+**`verify_craft.py`** — Validates and compares KSP craft files. Useful for regression testing after changes.
 
-## 🗂️ Archived Tools
-
-All development and debugging tools have been moved to `archive/tools/` for preservation:
-- Debug scripts (`debug_*.py`)
-- Test utilities (`test_*.py`) 
-- Analysis tools (`final_*.py`)
-- Refactoring documentation (`refactoring_*.py`)
-
-## 🎯 Usage
-
-**For runtime**, the `panel_frame.json` is automatically loaded by the craft writer.
-
-**For validation**, run:
 ```bash
-python tools/verify_craft.py craft_file.craft
-```
+# Validate a single file
+python tools/verify_craft.py output/my_ship.craft
 
-**For debugging**, use:
-```bash
-python tools/debug_triangle_orientations.py
+# Compare two files
 python tools/verify_craft.py reference.craft generated.craft
 ```
 
-## ✅ Architecture
+## Archived tools
 
-Tools are now focused on the core-based architecture:
-- **Core modules** (`core/`) - Production functionality
-- **Tools** (`tools/`) - Testing and debugging only
-- **CLI** (`cli/`) - Simple wrapper around core
-
-All major pipeline logic has been moved to `core/mesh_processor.py`.
+Old debug/analysis scripts have been moved to `archive/tools/` if you need them.

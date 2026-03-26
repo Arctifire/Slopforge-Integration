@@ -48,11 +48,18 @@ ehthumbs.db
 Thumbs.db
 
 # Project specific
-output/*.craft
+output/
 *.stl
 *.obj
 samples/*.obj
 samples/*.stl
+
+# Test artifacts
+tests/*.craft
+examples/tests/*.craft
+
+# Packaged builds (use GitHub Releases instead)
+packages/
 
 # Streamlit
 .streamlit/
