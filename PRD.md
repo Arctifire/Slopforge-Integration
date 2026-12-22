@@ -1,14 +1,14 @@
 # Design Notes
 
-SlopForge started as a tool to convert real-world 3D models into playable KSP ships. The core idea: take an `.obj` or `.stl`, convert each triangle to a BD Armory armor panel with the correct position, rotation, and dimensions, and write a valid `.craft` file.
+SlopForge started as a tool to convert real-world 3D models into playable KSP ships. The core idea: take an `.obj` or `.stl`, turn each mesh in it into one BD Mesh Armor part, and write a valid `.craft` file.
 
 ## Goals
 
 - Load `.obj` / `.stl` files
-- Filter triangles below a minimum area threshold
-- Convert triangles to BD Armory armor panels (scalene, isosceles, square)
+- Write each mesh in the file as one BD Mesh Armor part
+- Split any mesh over the part's 1024-vertex limit into several parts, without simplifying
 - Generate valid `.craft` files with proper part hierarchy
-- Panel customization: thickness, material, dimensions
+- Set the armor thickness and overall scale
 - Cross-platform CLI + standalone executables
 
 ## Non-goals
@@ -22,17 +22,15 @@ SlopForge started as a tool to convert real-world 3D models into playable KSP sh
 
 | Layer | Library |
 |-------|---------|
-| Mesh processing | `trimesh`, `numpy`, `scipy` |
-| Panel math | `pyquaternion` |
-| Craft generation | `jinja2` |
+| Mesh processing | `numpy`, `trimesh` (STL) |
 | Web UI | `streamlit` |
 | Packaging | `pyinstaller` |
 
 ## Architecture
 
-The pipeline is: mesh load → triangle processing → panel conversion → craft file write.
+The pipeline is: load the file's meshes → weld each one and split it if it's over the limit → write the parts.
 
-The key insight that took a while to figure out: BD Armory panels need to be in raw Unity coordinate space (Z = outward normal, XY plane = panel surface) with no additional transforms. Any coordinate remapping or symmetry mirroring after the fact breaks orientations. See `ORIENTATION_LOCK_CONFIG.md`.
+Vertices are stored in the part's own space, relative to the mesh's centre, and every part is unrotated. There are no per-panel rotations any more. The old one-panel-per-triangle pipeline is kept in `archive/panel_pipeline/`.
 
 ## Stretch goals (not yet implemented)
 

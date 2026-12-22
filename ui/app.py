@@ -1,78 +1,47 @@
 from __future__ import annotations
 
+import sys
+import tempfile
 from pathlib import Path
 
-import numpy as np
 import streamlit as st
 
-from core.importer import load_mesh
-from core.orientation import pca_axes
-from core.panels import Panel
-from core.craft_writer import write_craft
-from core.config import SlopForgeConfig
-
+sys.path.insert(0, str(Path(__file__).parent.parent))
+from core import MAX_VERTS_PER_PART, convert_mesh_to_craft  # noqa: E402
 
 st.set_page_config(page_title="SlopForge", layout="wide")
-st.title("SlopForge — BDArmory Hull Generator")
+st.title("SlopForge — BD Mesh Armor Generator")
+st.caption(
+    "Each mesh in the file becomes one BD Mesh Armor part, "
+    f"or several if it has over {MAX_VERTS_PER_PART} vertices."
+)
 
 uploaded = st.file_uploader("Upload OBJ/STL", type=["obj", "stl"])
+scale = st.number_input("Scale", value=1.0, min_value=0.001)
+thickness = st.number_input(
+    "Armor thickness (mm)", value=25.0, min_value=1.0, max_value=500.0
+)
+out_name = st.text_input("Output name (.craft)", value="MyShip.craft")
 
-col1, col2 = st.columns(2)
-with col1:
-    target_parts = st.slider("Target parts", 10, 500, 150, 10)
-    armor_type = st.selectbox("Armor type", ["Hull Steel", "Aluminium", "Composite"])
-with col2:
-    armor_thickness = st.number_input(
-        "Armor thickness (mm)", value=25.0, min_value=1.0, max_value=500.0
-    )
-    out_name = st.text_input("Output name (.craft)", value="MyShip.craft")
-
-run = st.button("Generate .craft")
-
-if run:
+if st.button("Generate .craft"):
     if uploaded is None:
         st.error("Please upload a mesh file.")
         st.stop()
-
-    # Write uploaded file to temp path
-    suffix = "." + uploaded.name.split(".")[-1].lower()
-    tmp = Path(st.secrets.get("tmp_dir", ".")) / ("upload" + suffix)
-    tmp.parent.mkdir(parents=True, exist_ok=True)
-    tmp.write_bytes(uploaded.getvalue())
-
-    try:
-        imp = load_mesh(tmp)
-        axes = pca_axes(imp.mesh.vertices)
-
-        # Placeholder panels for smoke test
-        n = min(target_parts, 50)
-        centers = np.linspace(-5, 5, num=n)
-        panels = []
-        basis = np.column_stack([axes.length_axis, axes.beam_axis, axes.height_axis])
-        for t in centers:
-            center = axes.centroid + axes.length_axis * t
-            panels.append(
-                Panel(
-                    kind="isosceles", center=center, basis=basis, dims=(2.0, 1.0, 0.0)
-                )
+    with tempfile.TemporaryDirectory() as tmp:
+        source = Path(tmp) / Path(uploaded.name).name
+        source.write_bytes(uploaded.getvalue())
+        out_path = Path("output") / Path(out_name).name
+        try:
+            result = convert_mesh_to_craft(
+                str(source),
+                str(out_path),
+                scale_factor=scale,
+                armor_thickness_mm=thickness,
             )
-
-        output_dir = Path("output")
-        output_dir.mkdir(exist_ok=True)
-        out_path = output_dir / out_name
-
-        # Create config from UI inputs
-        config = SlopForgeConfig(
-            armor_type=armor_type, armor_thickness_mm=armor_thickness
-        )
-
-        write_craft(
-            panels,
-            out_path,
-            armor_thickness_mm=config.armor_thickness_mm,
-            armor_type=config.armor_type,
-        )
-        st.success(f"Wrote craft: {out_path}")
-        st.code(str(out_path), language="bash")
-    except Exception as e:
-        st.exception(e)
+        except Exception as e:
+            st.exception(e)
+            st.stop()
+    for warning in result.warnings:
+        st.warning(warning)
+    st.success(f"Wrote {len(result.panels)} part(s) to {out_path}")
+    st.download_button("Download craft", out_path.read_bytes(), file_name=out_path.name)

@@ -31,6 +31,7 @@ examples/cube.obj
 output/
 USAGE.md
 README.md
+slopforge_config.json
 ```
 
 ## Package sizes

@@ -1,65 +1,37 @@
 # SlopForge Usage
 
-## Basic command
-
 ```bash
-python slopforge.py -i <input_file> -s <min_area> -o <output_file> [--scale <factor>]
+python slopforge.py -i <input_file> -o <output_file> [--scale <factor>] [--armor-thickness <mm>]
 ```
 
 ## Parameters
 
 | Flag | Description |
 |------|-------------|
-| `-i, --input` | Path to your OBJ or STL file |
-| `-s, --size` | Minimum triangle area — controls detail level |
-| `-o, --output` | Output filename (saved to `output/` folder) |
+| `-i, --input` | OBJ or STL file |
+| `-o, --output` | Output craft filename (saved to `output/`) |
 | `--scale` | Overall size multiplier (default: 1.0) |
+| `--armor-thickness` | Armor thickness in mm (default: 25) |
+| `-s, --size` | Drop faces of this area (m²) or smaller. Leaves holes, so it's off by default |
 
-## `-s` detail level guide
+## How meshes become parts
 
-| Value | Result | When to use |
-|-------|--------|-------------|
-| `0.01` | Very detailed | Small, intricate models |
-| `0.05` | Detailed | Standard models |
-| `0.1` | Balanced | Good starting point for most models |
-| `0.2` | Simplified | Large models where part count matters |
-| `0.5` | Rough | Huge models, prioritizing performance |
-
-Start at `0.1` and adjust from there.
-
-## `--scale` guide
-
-| Value | Result | When to use |
-|-------|--------|-------------|
-| `0.5` | Half size | Small fighters, drones |
-| `1.0` | Original | Default |
-| `2.0` | Double | Capital ships |
-| `5.0` | 5x | Massive structures |
+- **OBJ:** every object (`o` line, which is what Blender writes for each object) becomes one BD Mesh Armor part. If the file has no objects, it's split by group (`g`) instead. If it has neither, the whole file is one part.
+- **STL:** each solid is one part. Most STL files hold one.
+- Pieces that aren't connected but belong to the same object stay in the same part.
+- Each part holds up to **1024 vertices**. A mesh with more is split into as many parts as it needs. Nothing is simplified.
+- The mesh with the largest surface is the craft's root part. The others attach to it, in the positions they have in the file.
 
 ## Examples
 
 ```bash
-# Simple ship
-python slopforge.py -i ship.obj -s 0.1 -o my_ship.craft
-
-# Detailed tank at 2x scale
-python slopforge.py -i tank.obj -s 0.05 --scale 2.0 -o big_tank.craft
-
-# Small fighter at half scale
-python slopforge.py -i fighter.obj -s 0.2 --scale 0.5 -o fighter.craft
-
-# Large carrier with fewer parts
-python slopforge.py -i carrier.obj -s 0.3 --scale 5.0 -o carrier.craft
+python slopforge.py -i ship.obj -o my_ship.craft
+python slopforge.py -i tank.obj --scale 2.0 -o big_tank.craft
+python slopforge.py -i fighter.obj --scale 0.5 --armor-thickness 10 -o fighter.craft
 ```
 
-## Output
+## In KSP
 
-Craft files go to the `output/` directory. Drop them in your KSP save's `Ships/SPH/` folder and load from the SPH.
-
-Requires BD Armory to be installed in KSP.
-
-## Help
-
-```bash
-python slopforge.py --help
-```
+1. Install BD Armory.
+2. Install BDArmoryProcPanels, with `maxVerts = 1024` in `Parts/MeshArmor.cfg`. A lower value still loads the craft, but stops you adding vertices in the editor.
+3. Copy the craft from `output/` to your save's `Ships/SPH/` folder and load it in the SPH.

@@ -15,7 +15,7 @@ main_script = 'slopforge.py'
 
 # Data files to include
 added_files = [
-    ('tools/panel_frame.json', 'tools'),  # Configuration file
+    ('slopforge_config.json', '.'),       # Default settings
     ('USAGE.md', '.'),                    # User documentation
 ]
 

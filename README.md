@@ -1,96 +1,53 @@
 # SlopForge
 
-Converts 3D mesh files (.obj/.stl) into KSP craft files using BD Armory armor panels. Point it at a mesh, pick a detail level, get a `.craft` file you can drop straight into KSP.
-
-Tested on destroyer hulls, tanks, APCs, and simple test geometry. Panels load with correct positions, orientations, and dimensions.
+Converts 3D mesh files (.obj/.stl) into KSP craft files made of BD Mesh Armor. Each mesh in the file becomes one armor part. Meshes over 1024 vertices are split into several.
 
 ## Quick Start
 
-### Option 1: Standalone executable
-
-Download the latest release for your platform from the [Releases page](../../releases), unzip, and run:
-
-```bash
-./slopforge -i your_model.obj -s 0.1 -o output.craft
-```
-
-### Option 2: From source
-
 ```bash
 pip install -r requirements.txt
-python slopforge.py -i your_model.obj -s 0.1 -o output.craft
+python slopforge.py -i your_model.obj -o output.craft
 ```
 
 ## Usage
 
-```bash
-python slopforge.py -i <input> -s <min_area> -o <output> [--scale <factor>]
-```
+| Flag | Description |
+|------|-------------|
+| `-i, --input` | OBJ or STL file |
+| `-o, --output` | Output craft filename (saved to `output/`) |
+| `--scale` | Overall size multiplier (default: 1.0) |
+| `--armor-thickness` | Armor thickness in mm (default: 25) |
+| `-s, --size` | Drop faces of this area (m²) or smaller. Leaves holes, so it's off by default |
 
-| Parameter | Description |
-|-----------|-------------|
-| `-i` | Input OBJ or STL file |
-| `-s` | Minimum triangle area — smaller = more detail, more parts |
-| `-o` | Output craft filename |
-| `--scale` | Scale multiplier (default: 1.0) |
+## How meshes become parts
 
-### Detail level reference
-
-| `-s` value | Parts | Good for |
-|------------|-------|----------|
-| `0.01` | Very many | Small, intricate models |
-| `0.05` | Many | Standard detailed models |
-| `0.1` | Moderate | Most models, start here |
-| `0.2` | Few | Large models where part count matters |
-
-### Scale reference
-
-| `--scale` | Result |
-|-----------|--------|
-| `0.5` | Half size |
-| `1.0` | Original (default) |
-| `2.0` | Double |
-| `5.0` | 5x — capital ships, big structures |
-
-### Examples
-
-```bash
-# Basic conversion
-python slopforge.py -i ship.obj -s 0.1 -o ship.craft
-
-# High detail tank
-python slopforge.py -i tank.obj -s 0.05 --scale 2.0 -o tank.craft
-
-# Large carrier, fewer parts
-python slopforge.py -i carrier.obj -s 0.3 --scale 5.0 -o carrier.craft
-```
+- **OBJ:** every object (`o` line, which is what Blender writes for each object) becomes one BD Mesh Armor part. If the file has no objects, it's split by group (`g`) instead. If it has neither, the whole file is one part.
+- **STL:** each solid is one part. Most STL files hold one.
+- Pieces that aren't connected but belong to the same object stay in the same part.
+- Each part holds up to **1024 vertices**. A mesh with more is split into as many parts as it needs. Nothing is simplified.
+- The mesh with the largest surface is the craft's root part. The others attach to it, in the positions they have in the file.
 
 ## Configuration
 
-Settings can be set in `slopforge_config.json`. CLI arguments take precedence over the config file.
+Settings can be set in `slopforge_config.json`. CLI arguments win over the file.
 
 ```json
 {
-  "min_triangle_area": 0.1,
+  "min_triangle_area": 0.0,
   "scale_factor": 1.0,
-  "armor_type": "Hull Steel",
   "armor_thickness_mm": 25.0,
-  "root_offset": [0.0, 15.0, 0.0],
-  "apply_centering": true,
-  "apply_mapping": true,
-  "apply_ksp_fix": false
+  "root_offset": [0.0, 15.0, 0.0]
 }
 ```
 
-`tools/panel_frame.json` controls coordinate system mappings — leave this alone unless you know what you're doing.
-
 ## Setting up in KSP
 
-1. Install BD Armory (required for the armor panels)
-2. Copy the generated `.craft` file to your KSP save's SPH folder:
+1. Install BD Armory.
+2. Install BDArmoryProcPanels, with `maxVerts = 1024` in `Parts/MeshArmor.cfg`. A lower value still loads the craft, but stops you adding vertices in the editor.
+3. Copy the generated `.craft` file to your KSP save's SPH folder:
    - **Windows**: `C:\...\KSP\saves\<SaveName>\Ships\SPH\`
    - **Mac/Linux**: `~/Library/Application Support/Steam/steamapps/common/Kerbal Space Program/saves/<SaveName>/Ships/SPH/`
-3. Open KSP → SPH → load the craft
+4. Open KSP → SPH → load the craft
 
 ## Preparing your mesh (Blender)
 
@@ -106,26 +63,19 @@ See [docs/BLENDER_WORKFLOW.md](docs/BLENDER_WORKFLOW.md) for a full guide. The s
 ```
 slopforge.py          # CLI entry point
 core/                 # Conversion pipeline
-  importer.py         # OBJ/STL loading
-  mesh_processor.py   # Main processing
-  tri_to_panel.py     # Triangle → BD panel conversion
+  importer.py         # Loads each mesh from an OBJ/STL
+  mesh_processor.py   # Welds meshes and splits big ones
   craft_writer.py     # Writes the .craft file
-tools/                # Runtime config and validation
-  panel_frame.json    # Coordinate system config (don't touch)
-  verify_craft.py     # Craft file validation
-examples/             # Sample OBJ files
-docs/                 # Technical documentation
+ui/app.py             # Streamlit web UI
+tests/                # pytest tests
+archive/              # The old one-panel-per-triangle version
 ```
 
 ## Troubleshooting
 
-**"No module named 'PIL'" warning** — harmless, scipy falls back gracefully
+**Slow to launch or edit:** every curved triangle needs its own collider. Use fewer vertices or flatter faces.
 
-**Panels facing the wrong way** — make sure your OBJ was exported with normals from Blender. See the Blender workflow doc.
-
-**Too many parts / game lag** — increase `-s` (e.g. `0.2` instead of `0.1`)
-
-**Too few parts / low detail** — decrease `-s`
+**Part is a blank square or missing in KSP:** check that BDArmoryProcPanels is installed.
 
 ## Building from source / packaging
 
@@ -156,6 +106,6 @@ MIT — see [LICENSE](LICENSE).
 
 ## Thanks
 
-- BD Armory team for the armor panels that make this possible
-- trimesh for solid 3D mesh handling
+- BD Armory team for the armor system that makes this possible
+- trimesh for STL loading
 - The KSP modding community

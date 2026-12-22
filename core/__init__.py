@@ -1,58 +1,40 @@
-"""
-SlopForge Core - Main API for converting 3D models to KSP BD Armory panels.
-"""
+"""SlopForge core: convert 3D models to KSP craft made of BD Mesh Armor parts."""
 
 from __future__ import annotations
 
-from .mesh_processor import process_mesh_to_panels, ProcessingOptions, ProcessingResult
 from .craft_writer import write_craft
-from .panels import Panel
+from .mesh_processor import (
+    MAX_VERTS_PER_PART,
+    MeshPanel,
+    ProcessingOptions,
+    ProcessingResult,
+    process_mesh_to_panels,
+)
 
 
-# Main public API
 def convert_mesh_to_craft(
     input_path: str,
     output_path: str,
-    target_parts: int = 100,
+    scale_factor: float = 1.0,
     armor_thickness_mm: float = 25.0,
-    armor_type: str = "Hull Steel",
+    area_threshold: float = 0.0,
     verbose: bool = True,
 ) -> ProcessingResult:
-    """
-    Convert a 3D mesh (OBJ/STL) to a KSP craft file with BD Armory panels.
-
-    This is the main high-level API that combines mesh processing and craft generation.
-
-    Args:
-        input_path: Path to OBJ or STL file
-        output_path: Path for output .craft file
-        target_parts: Target number of parts (will be optimized with symmetry)
-        armor_thickness_mm: Armor thickness in millimeters
-        armor_type: Armor material type
-        verbose: Print progress information
-
-    Returns:
-        ProcessingResult with panels and statistics
-    """
-    options = ProcessingOptions(target_parts=target_parts, verbose=verbose)
-
-    result = process_mesh_to_panels(input_path, options)
-
-    write_craft(
-        result.panels,
-        output_path,
-        armor_thickness_mm=armor_thickness_mm,
-        armor_type=armor_type,
+    """Convert an OBJ/STL to a .craft file with one BD Mesh Armor part per mesh."""
+    options = ProcessingOptions(
+        scale_factor=scale_factor, area_threshold=area_threshold, verbose=verbose
     )
-
+    result = process_mesh_to_panels(input_path, options)
+    write_craft(result.panels, output_path, armor_thickness_mm=armor_thickness_mm)
     return result
 
 
 __all__ = [
     "convert_mesh_to_craft",
     "process_mesh_to_panels",
+    "write_craft",
+    "MAX_VERTS_PER_PART",
+    "MeshPanel",
     "ProcessingOptions",
     "ProcessingResult",
-    "write_craft",
-    "Panel",
 ]

@@ -100,7 +100,7 @@ def create_package() -> bool:
         return False
 
     # Copy documentation
-    docs_to_copy = ["USAGE.md", "README.md"]
+    docs_to_copy = ["USAGE.md", "README.md", "slopforge_config.json"]
     for doc in docs_to_copy:
         if Path(doc).exists():
             shutil.copy2(doc, package_dir / doc)
@@ -131,14 +131,14 @@ def create_package() -> bool:
 Quick Start:
 1. Open terminal/command prompt
 2. Navigate to this directory
-3. Run: ./{exe_name} -i examples/icosahedron.obj -s 0.1 -o test.craft
+3. Run: ./{exe_name} -i examples/icosahedron.obj -o test.craft
 4. Check output/ folder for your KSP craft file!
 
 For detailed usage instructions, see USAGE.md
 
 Examples:
-  ./{exe_name} -i your_mesh.obj -s 0.1 -o my_craft.craft
-  ./{exe_name} -i ship.obj -s 0.05 --scale 2.0 -o big_ship.craft
+  ./{exe_name} -i your_mesh.obj -o my_craft.craft
+  ./{exe_name} -i ship.obj --scale 2.0 -o big_ship.craft
   ./{exe_name} --help
 
 Support: Created with ❤️ for the KSP community

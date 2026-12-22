@@ -1,325 +1,192 @@
-"""
-Core mesh processing functionality for SlopForge.
-This module contains the main pipeline logic that was previously in CLI.
-"""
+"""Turn each mesh in the input file into one BD Mesh Armor part, or several if it's too big."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import List
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import List, Tuple
+
 import numpy as np
 
-from .importer import load_mesh
-from .orientation import pca_axes
+from .importer import SourceMesh, load_meshes
 
-from .panels import Panel
-from .tri_to_panel import panel_from_triangle
+# Keep in step with maxVerts in GameData/BDArmoryProcPanels/Parts/MeshArmor.cfg.
+MAX_VERTS_PER_PART = 1024
+# The part's editor holds vertices within this distance of its origin (maxSize in MeshArmor.cfg).
+MAX_PART_EXTENT = 32.0
+# The part saves coordinates to 5 decimals; vertices closer than that are the same vertex.
+DECIMALS = 5
+
+Faces = List[List[int]]
+
+
+@dataclass
+class MeshPanel:
+    """One BD Mesh Armor part."""
+
+    name: str
+    center: np.ndarray  # part origin, metres, relative to the whole model's centre
+    vertices: np.ndarray  # (n, 3), metres, relative to center
+    faces: Faces
 
 
 @dataclass
 class ProcessingOptions:
-    """Options for mesh processing pipeline."""
-
-    target_parts: int = 100
-    symmetry_tolerance: float = 0.1
-    merge_adjacent: bool = True
-    apply_symmetry: bool = False  # ⚠️ LOCKED: DO NOT ENABLE - BREAKS ORIENTATIONS!
+    scale_factor: float = 1.0
+    area_threshold: float = 0.0  # faces this small or smaller are dropped (leaves holes)
+    max_verts: int = MAX_VERTS_PER_PART
     verbose: bool = True
-    area_threshold: float = 0.1  # Minimum triangle area for inclusion
 
 
 @dataclass
 class ProcessingResult:
-    """Result of mesh processing pipeline."""
-
-    panels: List[Panel]
-    stats: dict
-    original_faces: int
-    final_panels: int
-
-
-def merge_adjacent_panels(panels: List[Panel]) -> List[Panel]:
-    """Simple quad merging: combine pairs of similar triangular panels into larger ones."""
-
-    if len(panels) < 2:
-        return panels
-
-    merged = []
-    used = set()
-
-    for i, panel1 in enumerate(panels):
-        if i in used:
-            continue
-
-        # Try to find a compatible adjacent panel
-        best_match = None
-        best_distance = float("inf")
-
-        for j, panel2 in enumerate(panels[i + 1 :], i + 1):
-            if j in used:
-                continue
-
-            # Check if panels are close enough to be adjacent
-            distance = np.linalg.norm(panel1.center - panel2.center)
-            if distance > 5.0:  # Too far apart
-                continue
-
-            # Check if they have similar orientations (normals)
-            normal1 = panel1.basis[:, 1]  # Y-axis is normal for BD Armory
-            normal2 = panel2.basis[:, 1]
-            normal_similarity = np.dot(normal1, normal2)
-
-            if normal_similarity < 0.8:  # Not coplanar enough
-                continue
-
-            # Check if they're similar types and sizes
-            if (
-                panel1.kind == panel2.kind
-                and abs(panel1.dims[0] - panel2.dims[0]) < 0.5  # Similar length
-                and abs(panel1.dims[1] - panel2.dims[1]) < 0.5
-            ):  # Similar width
-                if distance < best_distance:
-                    best_distance = distance
-                    best_match = j
-
-        if best_match is not None:
-            # Merge these two panels into a larger one
-            panel2 = panels[best_match]
-
-            # Create merged panel centered between the two
-            merged_center = (panel1.center + panel2.center) / 2
-            merged_basis = panel1.basis  # Use first panel's orientation
-
-            # Increase dimensions to encompass both panels
-            merged_length = max(panel1.dims[0], panel2.dims[0]) * 1.2
-            merged_width = max(panel1.dims[1], panel2.dims[1]) * 1.2
-            merged_scalene_width = max(panel1.dims[2], panel2.dims[2]) * 1.2
-
-            merged_panel = Panel(
-                kind="square",  # Merged panels become squares
-                center=merged_center,
-                basis=merged_basis,
-                dims=(merged_length, merged_width, merged_scalene_width),
-            )
-
-            merged.append(merged_panel)
-            used.add(i)
-            used.add(best_match)
-        else:
-            # No merge candidate, keep original panel
-            merged.append(panel1)
-            used.add(i)
-
-    return merged
+    panels: List[MeshPanel]
+    warnings: List[str] = field(default_factory=list)
 
 
 def process_mesh_to_panels(
-    input_path: str, options: ProcessingOptions = None
+    input_path: str | Path, options: ProcessingOptions | None = None
 ) -> ProcessingResult:
-    """
-    Main mesh processing pipeline - converts OBJ/STL to optimized BD panels.
+    options = options or ProcessingOptions()
+    if options.scale_factor <= 0:
+        raise ValueError("Scale must be greater than 0")
 
-    This is the core functionality that was previously in CLI main().
-    """
-    if options is None:
-        options = ProcessingOptions()
-
-    def log(msg: str):
+    def log(msg: str) -> None:
         if options.verbose:
             print(msg)
 
-    # STEP 1: Load mesh
-    log(f"Loading mesh from: {input_path}")
-    imp = load_mesh(input_path)
-    axes = pca_axes(imp.mesh.vertices)
+    warnings: List[str] = []
 
-    log(f"Loaded mesh: {len(imp.mesh.vertices)} vertices, {len(imp.mesh.faces)} faces")
-    original_faces = len(imp.mesh.faces)
+    def warn(msg: str) -> None:
+        warnings.append(msg)
+        log(f"Warning: {msg}")
 
-    # STEP 2: Skip decimation, use original mesh with area filtering
-    # We'll filter out extremely small triangles (area < 0.05) during panel conversion
-    decimated = imp.mesh
-    log(f"Using original mesh: {len(decimated.faces)} faces (no decimation)")
-    log(f"Will filter triangles with area ≤ {options.area_threshold} during conversion")
+    panels: List[MeshPanel] = []
+    for source in load_meshes(input_path):
+        panels.extend(_build_panels(source, options, log, warn))
+    if not panels:
+        raise ValueError("No usable faces left in any mesh")
 
-    # STEP 3: Ship axes (for reference only)
-    log(
-        f"Ship axes - Length: {axes.length_axis}, Beam: {axes.beam_axis}, Height: {axes.height_axis}"
-    )
+    # Put the model's centre at the origin; panels keep their positions relative to each other.
+    low = np.min([p.center + p.vertices.min(axis=0) for p in panels], axis=0)
+    high = np.max([p.center + p.vertices.max(axis=0) for p in panels], axis=0)
+    middle = (low + high) / 2.0
+    for p in panels:
+        p.center = p.center - middle
+    return ProcessingResult(panels, warnings)
 
-    # STEP 4: Symmetry plane detection and face splitting
-    # For ships, we want bilateral symmetry across the beam axis (Y=0 typically)
-    # Split faces by which side of the symmetry plane they're on
-    centerline_faces = []
-    port_faces = []
-    starboard_faces = []
 
-    if options.apply_symmetry:
-        symmetry_normal = axes.beam_axis  # beam axis is our symmetry normal
-        symmetry_point = axes.centroid
+def _build_panels(
+    source: SourceMesh, options: ProcessingOptions, log, warn
+) -> List[MeshPanel]:
+    vertices = source.vertices * options.scale_factor
+    center = (vertices.min(axis=0) + vertices.max(axis=0)) / 2.0
+    vertices, faces = weld(vertices - center, source.faces)
 
-        for i, face in enumerate(decimated.faces):
-            verts = decimated.vertices[face]
-            face_center = verts.mean(axis=0)
+    if options.area_threshold > 0:
+        kept = [f for f in faces if face_area(vertices[f]) > options.area_threshold]
+        if len(kept) < len(faces):
+            log(f"'{source.name}': dropped {len(faces) - len(kept)} small faces")
+        vertices, faces = weld(vertices, kept)
 
-            # Distance from symmetry plane (negative = port, positive = starboard)
-            distance_to_plane = np.dot(face_center - symmetry_point, symmetry_normal)
+    if not faces:
+        warn(f"'{source.name}' has no usable faces and was skipped")
+        return []
 
-            if abs(distance_to_plane) < options.symmetry_tolerance:  # Near centerline
-                centerline_faces.append((i, face))
-            elif distance_to_plane < 0:  # Port side
-                port_faces.append((i, face))
-            else:  # Starboard side
-                starboard_faces.append((i, face))
-
+    pieces = split_to(vertices, faces, options.max_verts)
+    if len(pieces) > 1:
         log(
-            f"Faces: {len(centerline_faces)} centerline, {len(port_faces)} port, {len(starboard_faces)} starboard"
+            f"'{source.name}' has {len(vertices)} vertices, over the limit of "
+            f"{options.max_verts}; split into {len(pieces)} parts"
         )
-        face_lists = [("centerline", centerline_faces), ("port", port_faces)]
-    else:
-        # Process all faces without symmetry
-        all_faces = [(i, face) for i, face in enumerate(decimated.faces)]
-        face_lists = [("all", all_faces)]
-        log(f"Processing {len(all_faces)} faces without symmetry")
-
-    # STEP 5: Convert faces to panels using our improved tri_to_panel logic
     panels = []
-    filtered_count = 0
-
-    for side_name, face_list in face_lists:
-        for i, face in face_list:
-            # Get triangle vertices
-            verts = decimated.vertices[face]
-            v1, v2, v3 = verts
-
-            # Calculate triangle area to filter out extremely small triangles
-            edge1 = v2 - v1
-            edge2 = v3 - v1
-            triangle_area = 0.5 * np.linalg.norm(np.cross(edge1, edge2))
-
-            # Filter out extremely small triangles using user-specified threshold
-            if triangle_area <= options.area_threshold:
-                filtered_count += 1
-                continue
-
-            try:
-                # Use mesh's corrected normals instead of geometric guessing
-                # The mesh has already been processed with fix_normals() during import
-                # Pass the mesh and face index for robust normal determination
-                panel = panel_from_triangle(v1, v2, v3, decimated, i, mesh_axes=axes)
-
-                # Override the kind based on CLI's smart classification
-                edges = [
-                    np.linalg.norm(v2 - v1),
-                    np.linalg.norm(v3 - v2),
-                    np.linalg.norm(v1 - v3),
-                ]
-
-                # Calculate face normal for axis alignment check
-                edge1 = v2 - v1
-                edge2 = v3 - v1
-                normal = np.cross(edge1, edge2)
-                normal = normal / np.linalg.norm(normal)
-
-                # Smart panel classification from CLI
-                edges_sorted = sorted(edges)
-                max_edge = max(edges)
-
-                # Classify triangle panels (squares disabled - always use triangular panels)
-                if (
-                    abs(edges_sorted[0] - edges_sorted[1]) < 0.1 * max_edge
-                    or abs(edges_sorted[1] - edges_sorted[2]) < 0.1 * max_edge
-                ):
-                    # Two similar edges -> "isosceles"
-                    kind = "isosceles"
-                else:
-                    # All different -> full scalene triangle
-                    kind = "scalene"
-
-                # Update panel kind (keep the superior tri_to_panel dimensions)
-                panel.kind = kind
-                panels.append(panel)
-
-            except Exception as e:
-                log(f"Warning: Failed to convert face {i}: {e}")
-                continue
-
-    log(f"Converted {len(panels)} faces to panels")
-
-    # STEP 6: Quad merging disabled per request — emit raw triangles only
-    # if options.merge_adjacent:
-    #     log(f"Before quad merging: {len(panels)} base panels")
-    #     merged_panels = merge_adjacent_panels(panels)
-    #     log(f"After quad merging: {len(merged_panels)} base panels ({len(panels) - len(merged_panels)} panels merged)")
-    #     panels = merged_panels
-
-    # STEP 7: Mirror port panels to create starboard side (maintaining symmetry)
-    if options.apply_symmetry:
-        mirrored_panels = []
-        centerline_panels = []
-        port_panels = []
-
-        symmetry_normal = axes.beam_axis
-        symmetry_point = axes.centroid
-
-        for panel in panels:
-            distance_to_symmetry = np.dot(
-                panel.center - symmetry_point, symmetry_normal
+    for n, (piece, piece_faces) in enumerate(pieces, 1):
+        name = source.name if len(pieces) == 1 else f"{source.name} {n}/{len(pieces)}"
+        # each part's origin sits in its own middle, on the grid the part saves to
+        offset = np.round((piece.min(axis=0) + piece.max(axis=0)) / 2.0, DECIMALS)
+        piece = piece - offset
+        if np.abs(piece).max() > MAX_PART_EXTENT:
+            warn(
+                f"'{name}' reaches past {MAX_PART_EXTENT:g} m from its centre; "
+                "moving those vertices in the KSP editor will pull them back in"
             )
-            if (
-                abs(distance_to_symmetry) < options.symmetry_tolerance
-            ):  # centerline panel
-                centerline_panels.append(panel)
-            else:  # port panel (since we only processed port + centerline)
-                port_panels.append(panel)
+        log(f"'{name}': {len(piece)} vertices, {len(piece_faces)} faces")
+        panels.append(MeshPanel(name, center + offset, piece, piece_faces))
+    return panels
 
-                # Mirror this port panel to create starboard
-                mirrored_center = (
-                    panel.center - 2 * distance_to_symmetry * symmetry_normal
-                )
 
-                # Mirror the basis (flip the symmetry axis component)
-                mirrored_basis = panel.basis.copy()
-                # Find which basis vector is most aligned with symmetry normal and flip it
-                for j in range(3):
-                    if abs(np.dot(mirrored_basis[:, j], symmetry_normal)) > 0.5:
-                        mirrored_basis[:, j] *= -1
-                        break
+def weld(vertices: np.ndarray, faces: Faces) -> Tuple[np.ndarray, Faces]:
+    """Merge vertices that save to the same coordinates; drop collapsed, duplicate and
+    zero-area faces, then unused vertices."""
+    rounded = np.round(vertices, DECIMALS) + 0.0  # + 0.0 turns -0.0 into 0.0
+    unique, inverse = np.unique(rounded, axis=0, return_inverse=True)
+    inverse = inverse.reshape(-1).tolist()
 
-                mirrored_panel = Panel(
-                    kind=panel.kind,
-                    center=mirrored_center,
-                    basis=mirrored_basis,
-                    dims=panel.dims,
-                )
-                mirrored_panels.append(mirrored_panel)
+    kept: Faces = []
+    seen = set()
+    for face in faces:
+        f: List[int] = []
+        for i in face:
+            if inverse[i] not in f:
+                f.append(inverse[i])
+        key = frozenset(f)
+        if len(f) < 3 or key in seen or face_area(unique[f]) < 1e-9:
+            continue
+        seen.add(key)
+        kept.append(f)
 
-        # Combine: centerline + port + mirrored starboard
-        all_panels = centerline_panels + port_panels + mirrored_panels
+    used = sorted({i for f in kept for i in f})
+    remap = {old: new for new, old in enumerate(used)}
+    return unique[used], [[remap[i] for i in f] for f in kept]
 
-        log(
-            f"Final symmetry: {len(centerline_panels)} centerline + {len(port_panels)} port + {len(mirrored_panels)} starboard = {len(all_panels)} total"
-        )
-        panels = all_panels
 
-    # Generate statistics (square panels disabled - only triangular panels)
-    isosceles_count = sum(1 for p in panels if p.kind == "isosceles")
-    scalene_count = sum(1 for p in panels if p.kind == "scalene")
+def polygon_normal(points: np.ndarray) -> np.ndarray:
+    """Newell normal; its length is twice the polygon's area."""
+    p = points - points[0]
+    return np.cross(p, np.roll(p, -1, axis=0)).sum(axis=0)
 
-    log(f"Panel types: {isosceles_count} isosceles, {scalene_count} scalene")
-    log(f"Filtered {filtered_count} small triangles (area ≤ {options.area_threshold})")
 
-    stats = {
-        "isosceles_count": isosceles_count,
-        "scalene_count": scalene_count,
-        "total_panels": len(panels),
-        "filtered_triangles": filtered_count,
-        "decimation_ratio": 1.0,  # No decimation performed
-    }
+def face_area(points: np.ndarray) -> float:
+    return float(np.linalg.norm(polygon_normal(points))) / 2.0
 
-    return ProcessingResult(
-        panels=panels,
-        stats=stats,
-        original_faces=original_faces,
-        final_panels=len(panels),
-    )
+
+def split_to(
+    vertices: np.ndarray, faces: Faces, limit: int
+) -> List[Tuple[np.ndarray, Faces]]:
+    """Cut a mesh into compact pieces of at most `limit` vertices.
+
+    Every face is kept as it is; vertices along a cut are repeated on both sides.
+    """
+    if len(vertices) <= limit:
+        return [(vertices, faces)]
+    centres = np.array([vertices[f].mean(axis=0) for f in faces])
+    pieces: List[Tuple[np.ndarray, Faces]] = []
+
+    def split(ids: np.ndarray) -> None:
+        used = sorted({i for k in ids for i in faces[k]})
+        if len(used) <= limit:
+            remap = {old: new for new, old in enumerate(used)}
+            pieces.append((vertices[used], [[remap[i] for i in faces[k]] for k in ids]))
+            return
+        if len(ids) == 1:
+            raise ValueError(f"A single face has more than {limit} corners")
+        # cut across the longest side, so each side makes its share of the pieces
+        axis = int(np.argmax(np.ptp(centres[ids], axis=0)))
+        ids = ids[np.argsort(centres[ids, axis], kind="stable")]
+        want = max(2, int(np.ceil(len(used) * 1.06 / limit)))  # 6% spare for repeats
+        left = want // 2
+        # a last piece is filled right up
+        target = limit if left == 1 else len(used) * left // want
+        taken: set = set()
+        cut = 0
+        while cut < len(ids) - 1:
+            taken.update(faces[ids[cut]])
+            if len(taken) > target:
+                break
+            cut += 1
+        cut = max(cut, 1)
+        split(ids[:cut])
+        split(ids[cut:])
+
+    split(np.arange(len(faces)))
+    return pieces

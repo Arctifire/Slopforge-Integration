@@ -1,11 +1,11 @@
 # Blender Workflow (Recommended Pre-Simplification)
 
-Goal: deliver a clean, feature-preserving hull "skin" for SlopForge to panelize efficiently with minimal parts and high fidelity.
+Goal: deliver a clean, feature-preserving hull "skin" with at most 1024 vertices per object. Each object becomes one BD Mesh Armor part. SlopForge splits anything bigger into several parts and never simplifies, so reduce heavy models yourself.
 
 ## Scene Setup
 - Units: Metric, Unit Scale 1.0
 - Apply All Transforms (Ctrl+A): Location/Rotation/Scale
-- Ensure the model is centered and properly oriented (Z up in Blender is fine; SlopForge will reorient)
+- Ensure the model is centered and properly oriented (export with Y up; SlopForge doesn't rotate the model)
 
 ## Symmetry
 - Enforce exact bilateral symmetry (Mirror modifier on X, then Apply)
@@ -33,14 +33,15 @@ Goal: deliver a clean, feature-preserving hull "skin" for SlopForge to panelize 
 - Eliminate tiny sliver faces and non-manifold geometry
 
 ## Topology Tips
-- Favor quads and large planar strips where possible (helps create square/isosceles panels)
+- Favor quads and large planar strips where possible (fewer vertices, and flat areas share colliders)
 - Keep triangles reasonable in size; avoid micro-polys
 
 ## Export (OBJ recommended)
 - Apply Modifiers: On
 - Normals: On
 - Triangulate: Optional (SlopForge can handle quads or triangles)
-- Axis: use Blender defaults; SlopForge will perform PCA orientation
+- Axis: use Blender defaults (Y up)
+- Objects: separate ones stay separate parts; join them (Ctrl+J) first if you want one part
 - Scale: 1.0 (consistent meters)
 
 ## What to Avoid
@@ -57,4 +58,4 @@ Goal: deliver a clean, feature-preserving hull "skin" for SlopForge to panelize 
 
 ## Hand-off to SlopForge
 - Provide `.obj` (or `.stl`) as exported above
-- In SlopForge set target parts and armor parameters; run panelization and export `.craft`
+- Run SlopForge to write the `.craft`
