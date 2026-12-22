@@ -2,6 +2,8 @@
 
 Converts 3D mesh files (.obj/.stl) into KSP craft files made of BD Mesh Armor. Each mesh in the file becomes one armor part. Meshes over 1024 vertices are split into several.
 
+To import models inside the KSP editor instead, with a preview, use the mod in [`ksp-mod/`](ksp-mod/README.md).
+
 ## Quick Start
 
 ```bash
